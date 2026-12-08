@@ -1,0 +1,17 @@
+
+{
+  "name": "selfpublish",
+  "version": "1.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev": "docker compose up --build",
+    "dev:up": "docker compose up -d --build",
+    "dev:down": "docker compose down",
+    "dev:logs": "docker compose logs -f",
+    "dev:restart": "docker compose restart",
+    "db:logs": "docker compose logs -f database",
+    "db:studio": "set -a && . ./.env && set +a && DATABASE_URL=\"postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@localhost:5432/${POSTGRES_DB}\" pnpm --filter backend exec prisma studio --port 5555 --browser none"
+  }
+}
+

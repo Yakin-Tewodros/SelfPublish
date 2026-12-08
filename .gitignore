@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Generated Prisma client
+apps/backend/generated/
+apps/backend/src/generated/
+
+# Logs
+*.log
+logs/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/
