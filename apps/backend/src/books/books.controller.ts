@@ -1,0 +1,114 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Headers,
+  Header,
+  Param,
+  Patch,
+  Post,
+  Query,
+  StreamableFile,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { BooksService } from './books.service.js';
+
+type UploadedPdf = {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+};
+
+@Controller()
+export class BooksController {
+  constructor(private readonly books: BooksService) {}
+
+  @Get('categories')
+  getCategories() {
+    return this.books.listCategories();
+  }
+
+  @Get('books')
+  getBooks(@Query('search') search?: string, @Query('category') category?: string) {
+    return this.books.listPublished(search, category);
+  }
+
+  @Get('books/mine')
+  getMyBooks(@Headers('x-user-id') userId?: string) {
+    return this.books.listMyBooks(userId);
+  }
+
+  @Post('books/upload')
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 40 * 1024 * 1024 } }),
+  )
+  uploadBook(
+    @Headers('x-user-id') userId: string | undefined,
+    @Body() body: Record<string, string>,
+    @UploadedFile() file?: UploadedPdf,
+  ) {
+    return this.books.uploadBook(userId, body, file);
+  }
+
+  @Patch('books/:id')
+  updateBook(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.books.updateBook(userId, id, body);
+  }
+
+  @Delete('books/:id')
+  deleteBook(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+    return this.books.deleteBook(userId, id);
+  }
+
+  @Get('books/:id')
+  getBook(@Param('id') id: string) {
+    return this.books.getPublishedBook(id);
+  }
+
+  @Post('books/:id/purchase')
+  purchase(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+    return this.books.purchase(userId, id);
+  }
+
+  @Get('library')
+  getLibrary(@Headers('x-user-id') userId?: string) {
+    return this.books.listLibrary(userId);
+  }
+
+  @Get('library/:bookId/read')
+  @Header('Content-Type', 'application/pdf')
+  @Header('Content-Disposition', 'inline')
+  async readBook(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+  ) {
+    const file = await this.books.getReadableFile(userId, bookId);
+    return new StreamableFile(file.stream, {
+      type: 'application/pdf',
+      disposition: `inline; filename="${encodeURIComponent(file.book.originalFilename)}"`,
+      length: file.size,
+    });
+  }
+
+  @Get('library/:bookId/progress')
+  getProgress(@Headers('x-user-id') userId: string | undefined, @Param('bookId') bookId: string) {
+    return this.books.getProgress(userId, bookId);
+  }
+
+  @Post('library/:bookId/progress')
+  saveProgress(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+    @Body('pageNumber') pageNumber: number,
+  ) {
+    return this.books.saveProgress(userId, bookId, pageNumber);
+  }
+}

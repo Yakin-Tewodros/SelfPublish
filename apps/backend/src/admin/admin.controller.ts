@@ -1,0 +1,90 @@
+import { Body, Controller, ForbiddenException, Get, Headers, Param, Patch } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+@Controller('admin')
+export class AdminController {
+  constructor(private readonly prisma: PrismaService) {}
+
+  private async ensureAdmin(userId?: string) {
+    if (!userId) throw new ForbiddenException('Select the admin demo account first');
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.role !== 'ADMIN') throw new ForbiddenException('Administrator access required');
+    return user;
+  }
+
+  @Get('stats')
+  async stats(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    const [users, books, pendingBooks, publishedBooks, orders, revenue] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.book.count(),
+      this.prisma.book.count({ where: { status: 'PENDING' } }),
+      this.prisma.book.count({ where: { status: 'APPROVED' } }),
+      this.prisma.order.count(),
+      this.prisma.order.aggregate({ _sum: { total: true } }),
+    ]);
+    return {
+      users,
+      books,
+      pendingBooks,
+      publishedBooks,
+      orders,
+      revenue: revenue._sum.total ?? 0,
+    };
+  }
+
+  @Get('books')
+  async books(@Headers('x-user-id') userId: string | undefined) {
+    await this.ensureAdmin(userId);
+    return this.prisma.book.findMany({
+      include: {
+        author: { select: { id: true, name: true, email: true } },
+        category: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @Patch('books/:id/approve')
+  async approve(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.book.update({
+      where: { id },
+      data: { status: 'APPROVED' },
+      include: { author: { select: { id: true, name: true } }, category: true },
+    });
+  }
+
+  @Patch('books/:id/reject')
+  async reject(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    await this.ensureAdmin(userId);
+    // Rejection notes are returned to the UI; the MVP keeps only the status in the database.
+    const book = await this.prisma.book.update({ where: { id }, data: { status: 'REJECTED' } });
+    return { ...book, rejectionNote: reason?.trim() || null };
+  }
+
+  @Get('users')
+  async users(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.user.findMany({
+      select: { id: true, name: true, email: true, role: true, createdAt: true },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @Get('orders')
+  async orders(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.order.findMany({
+      include: {
+        reader: { select: { id: true, name: true, email: true } },
+        items: { include: { book: { select: { id: true, title: true } } } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+}

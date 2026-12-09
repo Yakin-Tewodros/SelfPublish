@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id              String            @id @default(cuid())
+  email           String            @unique
+  name            String
+  role            Role
+  createdAt       DateTime          @default(now())
+  books           Book[]
+  libraryItems    LibraryItem[]
+  orders          Order[]
+  readingProgress ReadingProgress[]
+  reviews         Review[]
+
+  @@index([role])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  books     Book[]
+}
+
+model Book {
+  id               String            @id @default(cuid())
+  title            String
+  description      String
+  price            Float
+  originalFilename String
+  filePath         String
+  mimeType         String            @default("application/pdf")
+  fileSize         Int
+  coverUrl         String?
+  status           BookStatus        @default(PENDING)
+  authorId         String
+  categoryId       String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  author           User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  category         Category?         @relation(fields: [categoryId], references: [id])
+  libraryItems     LibraryItem[]
+  orderItems       OrderItem[]
+  readingProgress  ReadingProgress[]
+  reviews          Review[]
+
+  @@index([status, createdAt])
+  @@index([authorId])
+  @@index([categoryId])
+}
+
+model Order {
+  id        String      @id @default(cuid())
+  readerId  String
+  total     Float
+  status    String      @default("COMPLETED")
+  createdAt DateTime    @default(now())
+  reader    User        @relation(fields: [readerId], references: [id], onDelete: Cascade)
+  items     OrderItem[]
+
+  @@index([readerId, createdAt])
+}
+
+model OrderItem {
+  id      String @id @default(cuid())
+  orderId String
+  bookId  String
+  price   Float
+  book    Book   @relation(fields: [bookId], references: [id])
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, bookId])
+  @@index([bookId])
+}
+
+model LibraryItem {
+  id          String   @id @default(cuid())
+  userId      String
+  bookId      String
+  purchasedAt DateTime @default(now())
+  book        Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId, purchasedAt])
+}
+
+model ReadingProgress {
+  id         String   @id @default(cuid())
+  userId     String
+  bookId     String
+  pageNumber Int      @default(1)
+  updatedAt  DateTime @updatedAt
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([bookId, createdAt])
+}
+
+enum Role {
+  ADMIN
+  AUTHOR
+  READER
+}
+
+enum BookStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
