@@ -35,7 +35,11 @@ export class BooksController {
   }
 
   @Get('books')
-  getBooks(@Query('search') search?: string, @Query('category') category?: string, @Query('sort') sort?: string) {
+  getBooks(
+    @Query('search') search?: string,
+    @Query('category') category?: string,
+    @Query('sort') sort?: string,
+  ) {
     return this.books.listPublished(search, category, sort);
   }
 
@@ -53,7 +57,10 @@ export class BooksController {
   @Header('Content-Disposition', 'inline')
   async cover(@Param('id') id: string) {
     const file = await this.books.getCoverFile(id);
-    return new StreamableFile(file.stream, { type: file.mimeType, disposition: 'inline' });
+    return new StreamableFile(file.stream, {
+      type: file.mimeType,
+      disposition: 'inline',
+    });
   }
 
   @Post('books/:id/reviews')
@@ -71,16 +78,26 @@ export class BooksController {
   }
 
   @Post('books/upload')
-  @UseInterceptors(FileFieldsInterceptor([
-    { name: 'file', maxCount: 1 },
-    { name: 'cover', maxCount: 1 },
-  ], { limits: { fileSize: 40 * 1024 * 1024 } }))
+  @UseInterceptors(
+    FileFieldsInterceptor(
+      [
+        { name: 'file', maxCount: 1 },
+        { name: 'cover', maxCount: 1 },
+      ],
+      { limits: { fileSize: 40 * 1024 * 1024 } },
+    ),
+  )
   uploadBook(
     @Headers('x-user-id') userId: string | undefined,
     @Body() body: Record<string, string>,
     @UploadedFiles() files?: { file?: UploadedPdf[]; cover?: UploadedAsset[] },
   ) {
-    return this.books.uploadBook(userId, body, files?.file?.[0], files?.cover?.[0]);
+    return this.books.uploadBook(
+      userId,
+      body,
+      files?.file?.[0],
+      files?.cover?.[0],
+    );
   }
 
   @Patch('books/:id')
@@ -93,12 +110,19 @@ export class BooksController {
   }
 
   @Delete('books/:id')
-  deleteBook(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+  deleteBook(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
     return this.books.deleteBook(userId, id);
   }
 
   @Patch('books/:id/cover')
-  @UseInterceptors(FileFieldsInterceptor([{ name: 'cover', maxCount: 1 }], { limits: { fileSize: 5 * 1024 * 1024 } }))
+  @UseInterceptors(
+    FileFieldsInterceptor([{ name: 'cover', maxCount: 1 }], {
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
   updateCover(
     @Headers('x-user-id') userId: string | undefined,
     @Param('id') id: string,
@@ -113,20 +137,41 @@ export class BooksController {
   }
 
   @Post('books/:id/purchase')
-  purchase(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+  purchase(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
     return this.books.purchase(userId, id);
   }
 
   @Get('payments/chapa/return')
   @Redirect()
-  async chapaReturn(@Query('ref') ref?: string, @Query('reference') reference?: string, @Query('merchant_reference') merchantReference?: string) {
+  async chapaReturn(
+    @Query('ref') ref?: string,
+    @Query('reference') reference?: string,
+    @Query('merchant_reference') merchantReference?: string,
+  ) {
     await this.books.completeChapaPayment(reference || ref, merchantReference);
-    return { url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/#/library?payment=success`, statusCode: 302 };
+    return {
+      url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/#/library?payment=success`,
+      statusCode: 302,
+    };
   }
 
   @Post('payments/chapa/callback')
-  async chapaCallback(@Body() body: { ref?: string; reference?: string; chapa_reference?: string; merchant_reference?: string }) {
-    return this.books.completeChapaPayment(body.reference || body.chapa_reference || body.ref, body.merchant_reference);
+  async chapaCallback(
+    @Body()
+    body: {
+      ref?: string;
+      reference?: string;
+      chapa_reference?: string;
+      merchant_reference?: string;
+    },
+  ) {
+    return this.books.completeChapaPayment(
+      body.reference || body.chapa_reference || body.ref,
+      body.merchant_reference,
+    );
   }
 
   @Get('library')
@@ -150,7 +195,10 @@ export class BooksController {
   }
 
   @Get('library/:bookId/progress')
-  getProgress(@Headers('x-user-id') userId: string | undefined, @Param('bookId') bookId: string) {
+  getProgress(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+  ) {
     return this.books.getProgress(userId, bookId);
   }
 
