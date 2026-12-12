@@ -354,7 +354,7 @@ function BookCard({ book, user, onError }: { book: Book; user: User | null; onEr
     try { await api.post(`/books/${book.id}/purchase`, {}, { headers: { 'x-user-id': user.id } }); navigate('read', book.id); } catch (e) { onError(errorMessage(e)); }
   }
   return (
-    <article className="book-card" onClick={() => navigate('detail', book.id)}>
+    <article className="book-card" onClick={() => navigate('detail', book.id)} onMouseMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); const x = (event.clientX - rect.left) / rect.width - 0.5; const y = (event.clientY - rect.top) / rect.height - 0.5; event.currentTarget.style.setProperty('--tilt-x', `${-y * 7}deg`); event.currentTarget.style.setProperty('--tilt-y', `${x * 7}deg`); }} onMouseLeave={(event) => { event.currentTarget.style.setProperty('--tilt-x', '0deg'); event.currentTarget.style.setProperty('--tilt-y', '0deg'); }}>
       <div className="cover">
         <BookCover book={book} />
       </div>
