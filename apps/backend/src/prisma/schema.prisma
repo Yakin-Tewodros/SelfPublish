@@ -12,12 +12,16 @@ model User {
   email           String            @unique
   name            String
   role            Role
+  accountStatus   AccountStatus     @default(APPROVED)
+  approvedByAdminId String?
+  passwordHash     String?
   createdAt       DateTime          @default(now())
   books           Book[]
   libraryItems    LibraryItem[]
   orders          Order[]
   readingProgress ReadingProgress[]
   reviews         Review[]
+  sessions        Session[]
 
   @@index([role])
 }
@@ -40,6 +44,7 @@ model Book {
   mimeType         String            @default("application/pdf")
   fileSize         Int
   coverUrl         String?
+  rejectionNote    String?
   status           BookStatus        @default(PENDING)
   authorId         String
   categoryId       String?
@@ -55,6 +60,17 @@ model Book {
   @@index([status, createdAt])
   @@index([authorId])
   @@index([categoryId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
 }
 
 model Order {
@@ -127,6 +143,12 @@ enum Role {
 
 enum BookStatus {
   DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AccountStatus {
   PENDING
   APPROVED
   REJECTED

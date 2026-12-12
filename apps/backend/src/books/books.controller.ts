@@ -10,10 +10,10 @@ import {
   Post,
   Query,
   StreamableFile,
-  UploadedFile,
+  UploadedFiles,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import { BooksService } from './books.service.js';
 
 type UploadedPdf = {
@@ -22,6 +22,7 @@ type UploadedPdf = {
   mimetype: string;
   size: number;
 };
+type UploadedAsset = UploadedPdf;
 
 @Controller()
 export class BooksController {
@@ -37,21 +38,48 @@ export class BooksController {
     return this.books.listPublished(search, category);
   }
 
+  @Get('books/popular')
+  getPopularBooks() {
+    return this.books.listPopular();
+  }
+
+  @Get('books/stats')
+  getAuthorStats(@Headers('x-user-id') userId?: string) {
+    return this.books.getAuthorStats(userId);
+  }
+
+  @Get('books/:id/cover')
+  @Header('Content-Disposition', 'inline')
+  async cover(@Param('id') id: string) {
+    const file = await this.books.getCoverFile(id);
+    return new StreamableFile(file.stream, { type: file.mimeType, disposition: 'inline' });
+  }
+
+  @Post('books/:id/reviews')
+  createReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body() body: { rating?: number; comment?: string },
+  ) {
+    return this.books.createReview(userId, id, body);
+  }
+
   @Get('books/mine')
   getMyBooks(@Headers('x-user-id') userId?: string) {
     return this.books.listMyBooks(userId);
   }
 
   @Post('books/upload')
-  @UseInterceptors(
-    FileInterceptor('file', { limits: { fileSize: 40 * 1024 * 1024 } }),
-  )
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: 'file', maxCount: 1 },
+    { name: 'cover', maxCount: 1 },
+  ], { limits: { fileSize: 40 * 1024 * 1024 } }))
   uploadBook(
     @Headers('x-user-id') userId: string | undefined,
     @Body() body: Record<string, string>,
-    @UploadedFile() file?: UploadedPdf,
+    @UploadedFiles() files?: { file?: UploadedPdf[]; cover?: UploadedAsset[] },
   ) {
-    return this.books.uploadBook(userId, body, file);
+    return this.books.uploadBook(userId, body, files?.file?.[0], files?.cover?.[0]);
   }
 
   @Patch('books/:id')

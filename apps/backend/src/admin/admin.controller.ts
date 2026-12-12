@@ -50,7 +50,7 @@ export class AdminController {
     await this.ensureAdmin(userId);
     return this.prisma.book.update({
       where: { id },
-      data: { status: 'APPROVED' },
+      data: { status: 'APPROVED', rejectionNote: null },
       include: { author: { select: { id: true, name: true } }, category: true },
     });
   }
@@ -63,17 +63,35 @@ export class AdminController {
   ) {
     await this.ensureAdmin(userId);
     // Rejection notes are returned to the UI; the MVP keeps only the status in the database.
-    const book = await this.prisma.book.update({ where: { id }, data: { status: 'REJECTED' } });
-    return { ...book, rejectionNote: reason?.trim() || null };
+    const book = await this.prisma.book.update({ where: { id }, data: { status: 'REJECTED', rejectionNote: reason?.trim() || 'Please revise your submission.' } });
+    return book;
   }
 
   @Get('users')
   async users(@Headers('x-user-id') userId?: string) {
     await this.ensureAdmin(userId);
     return this.prisma.user.findMany({
-      select: { id: true, name: true, email: true, role: true, createdAt: true },
+      select: { id: true, name: true, email: true, role: true, accountStatus: true, createdAt: true },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  @Get('admin-applications')
+  async adminApplications(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.user.findMany({ where: { role: 'ADMIN', accountStatus: 'PENDING' }, select: { id: true, name: true, email: true, createdAt: true }, orderBy: { createdAt: 'asc' } });
+  }
+
+  @Patch('admin-applications/:id/approve')
+  async approveAdmin(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+    const admin = await this.ensureAdmin(userId);
+    return this.prisma.user.update({ where: { id }, data: { accountStatus: 'APPROVED', approvedByAdminId: admin.id }, select: { id: true, name: true, email: true, role: true, accountStatus: true } });
+  }
+
+  @Patch('admin-applications/:id/reject')
+  async rejectAdmin(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.user.update({ where: { id }, data: { accountStatus: 'REJECTED' }, select: { id: true, name: true, email: true, role: true, accountStatus: true } });
   }
 
   @Get('orders')

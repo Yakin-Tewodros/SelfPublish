@@ -1,3 +1,5 @@
+fetchMinSpeedKiBps: 0
+
 packages:
   - 'apps/*'
   - 'packages/*'

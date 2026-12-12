@@ -5,9 +5,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { createReadStream } from 'node:fs';
+import { execFile } from 'node:child_process';
 import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type UploadedPdf = {
@@ -16,6 +18,7 @@ type UploadedPdf = {
   mimetype: string;
   size: number;
 };
+const execFileAsync = promisify(execFile);
 
 @Injectable()
 export class BooksService {
@@ -55,6 +58,29 @@ export class BooksService {
     });
   }
 
+  async listPopular() {
+    return this.prisma.book.findMany({
+      where: { status: 'APPROVED' },
+      include: {
+        author: { select: { id: true, name: true } },
+        category: true,
+        _count: { select: { reviews: true, orderItems: true } },
+      },
+      orderBy: [{ orderItems: { _count: 'desc' } }, { createdAt: 'desc' }],
+      take: 6,
+    });
+  }
+
+  async getAuthorStats(userId?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR') throw new ForbiddenException('Author account required');
+    const [books, sales] = await Promise.all([
+      this.prisma.book.count({ where: { authorId: user.id } }),
+      this.prisma.orderItem.aggregate({ where: { book: { authorId: user.id } }, _count: true, _sum: { price: true } }),
+    ]);
+    return { books, sales: sales._count, earnings: sales._sum.price ?? 0 };
+  }
+
   async listCategories() {
     return this.prisma.category.findMany({ orderBy: { name: 'asc' } });
   }
@@ -75,6 +101,42 @@ export class BooksService {
     return book;
   }
 
+  async createReview(userId: string | undefined, bookId: string, body: { rating?: number; comment?: string }) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
+    const rating = Math.floor(Number(body.rating));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new BadRequestException('Rating must be between 1 and 5');
+    const item = await this.prisma.libraryItem.findUnique({ where: { userId_bookId: { userId: user.id, bookId } } });
+    if (!item) throw new ForbiddenException('Purchase this book before reviewing it');
+    return this.prisma.review.upsert({
+      where: { userId_bookId: { userId: user.id, bookId } },
+      create: { userId: user.id, bookId, rating, comment: body.comment?.trim() || null },
+      update: { rating, comment: body.comment?.trim() || null },
+      include: { user: { select: { name: true } } },
+    });
+  }
+
+  async getCoverFile(id: string) {
+    const book = await this.prisma.book.findFirst({ where: { id, status: 'APPROVED' }, select: { id: true, coverUrl: true, filePath: true, mimeType: true } });
+    if (!book) throw new NotFoundException('Cover image not found');
+    let coverFilename = book.coverUrl;
+    if (!coverFilename) {
+      coverFilename = `${book.filePath}.first-page.png`;
+      const coverPath = path.join(this.uploadDir, coverFilename);
+      if (!(await stat(coverPath).catch(() => null))) {
+        const sourcePath = path.join(this.uploadDir, book.filePath);
+        await execFileAsync('pdftoppm', ['-f', '1', '-l', '1', '-singlefile', '-png', '-r', '120', sourcePath, coverPath.slice(0, -4)]);
+      }
+      await this.prisma.book.update({ where: { id: book.id }, data: { coverUrl: coverFilename } });
+    }
+    const coverPath = path.join(this.uploadDir, coverFilename);
+    const fileStats = await stat(coverPath).catch(() => null);
+    if (!fileStats?.isFile()) throw new NotFoundException('Cover image not found');
+    const extension = path.extname(coverFilename).toLowerCase();
+    const mimeType = extension === '.png' ? 'image/png' : extension === '.webp' ? 'image/webp' : 'image/jpeg';
+    return { stream: createReadStream(coverPath), size: fileStats.size, mimeType };
+  }
+
   async listMyBooks(userId?: string) {
     const user = await this.requireUser(userId);
     if (user.role !== 'AUTHOR') throw new ForbiddenException('Author account required');
@@ -85,13 +147,16 @@ export class BooksService {
     });
   }
 
-  async uploadBook(userId: string | undefined, body: Record<string, string>, file?: UploadedPdf) {
+  async uploadBook(userId: string | undefined, body: Record<string, string>, file?: UploadedPdf, cover?: UploadedPdf) {
     const user = await this.requireUser(userId);
     if (user.role !== 'AUTHOR') throw new ForbiddenException('Only authors can upload books');
     if (!file) throw new BadRequestException('Choose a PDF file to upload');
     const looksLikePdf = file.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
     if (!looksLikePdf || (file.mimetype !== 'application/pdf' && !file.originalname.toLowerCase().endsWith('.pdf'))) {
       throw new BadRequestException('Only valid PDF ebooks are supported in this MVP');
+    }
+    if (cover && (!cover.mimetype.startsWith('image/') || cover.size > 5 * 1024 * 1024)) {
+      throw new BadRequestException('Cover must be an image smaller than 5 MB');
     }
 
     const title = body.title?.trim();
@@ -115,6 +180,8 @@ export class BooksService {
     await mkdir(this.uploadDir, { recursive: true });
     const storedFilename = `${randomUUID()}.pdf`;
     await writeFile(path.join(this.uploadDir, storedFilename), file.buffer);
+    const coverFilename = cover ? `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}` : null;
+    if (cover && coverFilename) await writeFile(path.join(this.uploadDir, coverFilename), cover.buffer);
 
     try {
       return await this.prisma.book.create({
@@ -128,12 +195,14 @@ export class BooksService {
           filePath: storedFilename,
           mimeType: 'application/pdf',
           fileSize: file.size,
+          coverUrl: coverFilename,
           status: 'PENDING',
         },
         include: { category: true },
       });
     } catch (error) {
       await unlink(path.join(this.uploadDir, storedFilename)).catch(() => undefined);
+      if (coverFilename) await unlink(path.join(this.uploadDir, coverFilename)).catch(() => undefined);
       throw error;
     }
   }
@@ -163,11 +232,13 @@ export class BooksService {
     if (user.role !== 'AUTHOR') throw new ForbiddenException('Author account required');
     const book = await this.prisma.book.findFirst({ where: { id: bookId, authorId: user.id } });
     if (!book) throw new NotFoundException('Book not found');
-    if (book.status === 'APPROVED') {
-      throw new BadRequestException('Unpublish or ask an administrator to remove an approved book');
-    }
-    await this.prisma.book.delete({ where: { id: bookId } });
+    await this.prisma.$transaction(async (tx) => {
+      // Order totals remain intact while their line item is removed with the deleted book.
+      await tx.orderItem.deleteMany({ where: { bookId: book.id } });
+      await tx.book.delete({ where: { id: book.id } });
+    });
     await unlink(path.join(this.uploadDir, book.filePath)).catch(() => undefined);
+    if (book.coverUrl) await unlink(path.join(this.uploadDir, book.coverUrl)).catch(() => undefined);
     return { success: true };
   }
 
@@ -213,6 +284,14 @@ export class BooksService {
 
   async getReadableFile(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
+    if (user.role === 'ADMIN') {
+      const book = await this.prisma.book.findUnique({ where: { id: bookId } });
+      if (!book) throw new NotFoundException('Book not found');
+      const absolutePath = path.join(this.uploadDir, book.filePath);
+      const fileStats = await stat(absolutePath).catch(() => null);
+      if (!fileStats?.isFile()) throw new NotFoundException('The ebook file is missing');
+      return { stream: createReadStream(absolutePath), size: fileStats.size, book };
+    }
     if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
     const item = await this.prisma.libraryItem.findUnique({
       where: { userId_bookId: { userId: user.id, bookId } },
