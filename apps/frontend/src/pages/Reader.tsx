@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import { api, errorMessage } from '../services/api';
+import type { Book, User } from '../types';
+import { navigate } from '../utils/navigation';
+
+GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+
+function PdfReaderCanvas({
+  url,
+  page,
+  scale,
+  onTotalPages,
+  onError,
+}: {
+  url: string;
+  page: number;
+  scale: number;
+  onTotalPages: (total: number) => void;
+  onError: (message: string) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const task = getDocument(url);
+    task.promise
+      .then(async (pdf) => {
+        if (cancelled) return;
+        onTotalPages(pdf.numPages);
+        const pdfPage = await pdf.getPage(page);
+        if (cancelled) return;
+        const viewport = pdfPage.getViewport({ scale });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await pdfPage.render({ canvasContext: context, viewport }).promise;
+      })
+      .catch((error) => {
+        if (!cancelled)
+          onError(
+            error instanceof Error
+              ? error.message
+              : 'Could not render this PDF',
+          );
+      });
+    return () => {
+      cancelled = true;
+      void task.destroy();
+    };
+  }, [url, page, scale, onTotalPages, onError]);
+  return <canvas className="pdf-reader-canvas" ref={canvasRef} />;
+}
+
+export function Reader({
+  user,
+  bookId,
+  onError,
+}: {
+  user: User;
+  bookId: string;
+  onError: (message: string) => void;
+}) {
+  const [url, setUrl] = useState('');
+  const [bookTitle, setBookTitle] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageInput, setPageInput] = useState('1');
+  const [totalPages, setTotalPages] = useState(0);
+  const [zoom, setZoom] = useState(1.35);
+  const isAdminPreview = user.role === 'ADMIN';
+
+  useEffect(() => {
+    let objectUrl = '';
+    const progressRequest = isAdminPreview
+      ? Promise.resolve({ data: null as { pageNumber?: number } | null })
+      : api.get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`, {
+          headers: { 'x-user-id': user.id },
+        });
+    const bookRequest: Promise<{ data: Book }> = isAdminPreview
+      ? api.get<Book[]>('/admin/books', { headers: { 'x-user-id': user.id } }).then((response) => { const found = response.data.find((item) => item.id === bookId); if (!found) throw new Error('Book not found'); return { data: found }; })
+      : api.get<Book>(`/books/${bookId}`);
+    Promise.all([
+      bookRequest,
+      api.get(`/library/${bookId}/read`, {
+        headers: { 'x-user-id': user.id },
+        responseType: 'blob',
+      }),
+      progressRequest,
+    ])
+      .then(([book, file, progress]) => {
+        objectUrl = URL.createObjectURL(file.data);
+        setBookTitle(book.data.title);
+        const initialPage = Math.max(1, progress.data?.pageNumber || 1);
+        setUrl(objectUrl);
+        setPage(initialPage);
+        setPageInput(String(initialPage));
+      })
+      .catch((e) => onError(errorMessage(e, 'This book could not be opened.')));
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [bookId, user.id, isAdminPreview, onError]);
+
+  const save = useCallback(async (nextPage: number) => {
+    if (isAdminPreview) return;
+    try {
+      await api.post(
+        `/library/${bookId}/progress`,
+        { pageNumber: nextPage },
+        { headers: { 'x-user-id': user.id } },
+      );
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }, [bookId, isAdminPreview, onError, user.id]);
+
+  const goTo = useCallback((nextPage: number) => {
+    const next = Math.min(
+      totalPages || Number.MAX_SAFE_INTEGER,
+      Math.max(1, Math.floor(nextPage) || 1),
+    );
+    setPage(next);
+    setPageInput(String(next));
+    void save(next);
+  }, [save, totalPages]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (event.key === 'ArrowLeft') goTo(page - 1);
+      if (event.key === 'ArrowRight') goTo(page + 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goTo, page]);
+
+  function submitPage(e: FormEvent) {
+    e.preventDefault();
+    goTo(Number(pageInput));
+  }
+
+  return (
+    <main className="reader-page">
+      <div className="reader-toolbar">
+        <button
+          className="back-link"
+          onClick={() =>
+            isAdminPreview ? navigate('admin', 'queue') : navigate('library')
+          }
+        >
+          ← Back to {isAdminPreview ? 'admin queue' : 'library'}
+        </button>
+        <div>
+          <p className="eyebrow">
+            {isAdminPreview ? 'ADMIN PREVIEW' : 'NOW READING'}
+          </p>
+          <h1>{bookTitle}</h1>
+        </div>
+        <form className="reader-controls" onSubmit={submitPage}>
+          <button
+            type="button"
+            className="button ghost small"
+            disabled={page <= 1}
+            onClick={() => goTo(page - 1)}
+          >
+            ←
+          </button>
+          <label>
+            Page{' '}
+            <input
+              type="number"
+              min="1"
+              max={totalPages || undefined}
+              value={pageInput}
+              onChange={(e) => setPageInput(e.target.value)}
+              aria-label="Go to page"
+            />
+          </label>
+          <span>{totalPages ? `of ${totalPages}` : ''}</span>
+          <button
+            type="button"
+            className="button ghost small"
+            disabled={Boolean(totalPages) && page >= totalPages}
+            onClick={() => goTo(page + 1)}
+          >
+            →
+          </button>
+          <button type="submit" className="button dark small">
+            Go
+          </button>
+          <button
+            type="button"
+            className="button ghost small"
+            disabled={zoom <= 0.8}
+            onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
+          >
+            −
+          </button>
+          <span className="zoom-value">{Math.round((zoom / 1.35) * 100)}%</span>
+          <button
+            type="button"
+            className="button ghost small"
+            disabled={zoom >= 2.4}
+            onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
+          >
+            +
+          </button>
+        </form>
+      </div>
+      {url ? (
+        <div className="pdf-reader">
+          <PdfReaderCanvas
+            key={zoom}
+            url={url}
+            page={page}
+            scale={zoom}
+            onTotalPages={setTotalPages}
+            onError={onError}
+          />
+        </div>
+      ) : (
+        <div className="reader-loading">
+          <div className="loader" />
+          Opening your book…
+        </div>
+      )}
+    </main>
+  );
+}
+

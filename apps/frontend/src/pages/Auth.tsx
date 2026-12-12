@@ -1,0 +1,197 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { api, errorMessage } from '../services/api';
+import type { AuthResponse, Role, User } from '../types';
+import { navigate } from '../utils/navigation';
+
+export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
+  const [users, setUsers] = useState<User[]>([]);
+  const [selected, setSelected] = useState('admin@selfpublish.test');
+  const [accountEmail, setAccountEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  useEffect(() => {
+    api
+      .get<User[]>('/auth/demo-users')
+      .then((r) => {
+        setUsers(r.data);
+        setSelected(r.data[0]?.email || 'admin@selfpublish.test');
+      })
+      .catch(() => setUsers([]));
+  }, []);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const registered = Boolean(accountEmail.trim());
+      const r = await api.post<AuthResponse>(
+        registered ? '/auth/login' : '/auth/demo-login',
+        registered
+          ? { email: accountEmail.trim(), password }
+          : { email: selected },
+      );
+      onLogin(r.data);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  return (
+    <main className="auth-page">
+      <div className="auth-card">
+        <p className="eyebrow">WELCOME BACK</p>
+        <h1>
+          Sign in to your
+          <br />
+          <em>shelf.</em>
+        </h1>
+        <p>
+          Registered accounts use email and password. For admin demo access,
+          leave both fields blank and click Sign in.
+        </p>
+        {users.length > 0 && (
+          <label>
+            Demo account
+            <select
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+            >
+              {users.map((u) => (
+                <option key={u.id} value={u.email}>
+                  {u.name} · {u.role}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <form onSubmit={submit}>
+          {users.length > 0 && (
+            <div className="or-divider">or sign in with your account</div>
+          )}
+          <label>
+            Email
+            <input
+              type="email"
+              value={accountEmail}
+              onChange={(e) => setAccountEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              minLength={4}
+              required={Boolean(accountEmail.trim())}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 4 characters"
+            />
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          <button className="button dark full">Sign in ↗</button>
+        </form>
+        <button
+          className="text-button auth-switch"
+          onClick={() => navigate('signup')}
+        >
+          Need an account? Sign up →
+        </button>
+      </div>
+    </main>
+  );
+}
+
+export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState<Role>('READER');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    try {
+      const response = await api.post<AuthResponse>('/auth/signup', {
+        name,
+        email,
+        password,
+        role,
+      });
+      if (response.data.pendingApproval) {
+        setMessage(
+          'Your administrator application was submitted. Another administrator must approve it before you can sign in.',
+        );
+        return;
+      }
+      onLogin(response.data);
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+  return (
+    <main className="auth-page">
+      <div className="auth-card">
+        <p className="eyebrow">JOIN THE SHELF</p>
+        <h1>
+          Make room for
+          <br />
+          <em>your voice.</em>
+        </h1>
+        <p>Create a reader, author, or administrator account.</p>
+        <form onSubmit={submit}>
+          <label>
+            Your name
+            <input
+              required
+              minLength={2}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </label>
+          <label>
+            Email
+            <input
+              required
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label>
+            Password
+            <input
+              required
+              type="password"
+              minLength={4}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 4 characters"
+            />
+          </label>
+          <label>
+            I want to
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value as Role)}
+            >
+              <option value="READER">Read books</option>
+              <option value="AUTHOR">Publish books</option>
+              <option value="ADMIN">Manage the platform</option>
+            </select>
+          </label>
+          {error && <p className="form-error">{error}</p>}
+          {message && <p className="form-success">{message}</p>}
+          <button className="button dark full" disabled={Boolean(message)}>
+            Create account →
+          </button>
+        </form>
+        <button
+          className="text-button auth-switch"
+          onClick={() => navigate('login')}
+        >
+          Already have an account? Sign in →
+        </button>
+      </div>
+    </main>
+  );
+}
+
