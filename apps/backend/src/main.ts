@@ -11,17 +11,30 @@ async function bootstrap() {
     const tokenHeader = request.headers['x-auth-token'];
     const token = Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader;
     if (token) {
-      const session = await prisma.session.findUnique({ where: { token }, include: { user: true } });
-      if (session && session.expiresAt > new Date() && session.user.accountStatus === 'APPROVED') {
+      const session = await prisma.session.findUnique({
+        where: { token },
+        include: { user: true },
+      });
+      if (
+        session &&
+        session.expiresAt > new Date() &&
+        session.user.accountStatus === 'APPROVED'
+      ) {
         request.headers['x-user-id'] = session.user.id;
       } else {
         delete request.headers['x-user-id'];
       }
     } else if (request.headers['x-user-id']) {
       const userIdHeader = request.headers['x-user-id'];
-      const userId = Array.isArray(userIdHeader) ? userIdHeader[0] : userIdHeader;
-      const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-      if (!user?.email.endsWith('@selfpublish.test')) delete request.headers['x-user-id'];
+      const userId = Array.isArray(userIdHeader)
+        ? userIdHeader[0]
+        : userIdHeader;
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      if (!user?.email.endsWith('@selfpublish.test'))
+        delete request.headers['x-user-id'];
     }
     next();
   });

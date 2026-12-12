@@ -1,4 +1,12 @@
-import { Body, Controller, ForbiddenException, Get, Headers, Param, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Headers,
+  Param,
+  Patch,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Controller('admin')
@@ -6,23 +14,26 @@ export class AdminController {
   constructor(private readonly prisma: PrismaService) {}
 
   private async ensureAdmin(userId?: string) {
-    if (!userId) throw new ForbiddenException('Select the admin demo account first');
+    if (!userId)
+      throw new ForbiddenException('Select the admin demo account first');
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user || user.role !== 'ADMIN') throw new ForbiddenException('Administrator access required');
+    if (!user || user.role !== 'ADMIN')
+      throw new ForbiddenException('Administrator access required');
     return user;
   }
 
   @Get('stats')
   async stats(@Headers('x-user-id') userId?: string) {
     await this.ensureAdmin(userId);
-    const [users, books, pendingBooks, publishedBooks, orders, revenue] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.book.count(),
-      this.prisma.book.count({ where: { status: 'PENDING' } }),
-      this.prisma.book.count({ where: { status: 'APPROVED' } }),
-      this.prisma.order.count(),
-      this.prisma.order.aggregate({ _sum: { total: true } }),
-    ]);
+    const [users, books, pendingBooks, publishedBooks, orders, revenue] =
+      await Promise.all([
+        this.prisma.user.count(),
+        this.prisma.book.count(),
+        this.prisma.book.count({ where: { status: 'PENDING' } }),
+        this.prisma.book.count({ where: { status: 'APPROVED' } }),
+        this.prisma.order.count(),
+        this.prisma.order.aggregate({ _sum: { total: true } }),
+      ]);
     return {
       users,
       books,
@@ -46,7 +57,10 @@ export class AdminController {
   }
 
   @Patch('books/:id/approve')
-  async approve(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+  async approve(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
     await this.ensureAdmin(userId);
     return this.prisma.book.update({
       where: { id },
@@ -63,7 +77,13 @@ export class AdminController {
   ) {
     await this.ensureAdmin(userId);
     // Rejection notes are returned to the UI; the MVP keeps only the status in the database.
-    const book = await this.prisma.book.update({ where: { id }, data: { status: 'REJECTED', rejectionNote: reason?.trim() || 'Please revise your submission.' } });
+    const book = await this.prisma.book.update({
+      where: { id },
+      data: {
+        status: 'REJECTED',
+        rejectionNote: reason?.trim() || 'Please revise your submission.',
+      },
+    });
     return book;
   }
 
@@ -71,7 +91,14 @@ export class AdminController {
   async users(@Headers('x-user-id') userId?: string) {
     await this.ensureAdmin(userId);
     return this.prisma.user.findMany({
-      select: { id: true, name: true, email: true, role: true, accountStatus: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -79,19 +106,49 @@ export class AdminController {
   @Get('admin-applications')
   async adminApplications(@Headers('x-user-id') userId?: string) {
     await this.ensureAdmin(userId);
-    return this.prisma.user.findMany({ where: { role: 'ADMIN', accountStatus: 'PENDING' }, select: { id: true, name: true, email: true, createdAt: true }, orderBy: { createdAt: 'asc' } });
+    return this.prisma.user.findMany({
+      where: { role: 'ADMIN', accountStatus: 'PENDING' },
+      select: { id: true, name: true, email: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
   }
 
   @Patch('admin-applications/:id/approve')
-  async approveAdmin(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+  async approveAdmin(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
     const admin = await this.ensureAdmin(userId);
-    return this.prisma.user.update({ where: { id }, data: { accountStatus: 'APPROVED', approvedByAdminId: admin.id }, select: { id: true, name: true, email: true, role: true, accountStatus: true } });
+    return this.prisma.user.update({
+      where: { id },
+      data: { accountStatus: 'APPROVED', approvedByAdminId: admin.id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+      },
+    });
   }
 
   @Patch('admin-applications/:id/reject')
-  async rejectAdmin(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
+  async rejectAdmin(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
     await this.ensureAdmin(userId);
-    return this.prisma.user.update({ where: { id }, data: { accountStatus: 'REJECTED' }, select: { id: true, name: true, email: true, role: true, accountStatus: true } });
+    return this.prisma.user.update({
+      where: { id },
+      data: { accountStatus: 'REJECTED' },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+      },
+    });
   }
 
   @Get('orders')

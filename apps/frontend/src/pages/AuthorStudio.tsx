@@ -275,5 +275,3 @@ export function AuthorStudio({
     </main>
   );
 }
-
-

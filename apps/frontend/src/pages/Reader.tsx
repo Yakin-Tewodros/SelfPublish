@@ -5,7 +5,10 @@ import { api, errorMessage } from '../services/api';
 import type { Book, User } from '../types';
 import { navigate } from '../utils/navigation';
 
-GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+GlobalWorkerOptions.workerSrc = new URL(
+  'pdfjs-dist/build/pdf.worker.min.mjs',
+  import.meta.url,
+).toString();
 
 function PdfReaderCanvas({
   url,
@@ -80,7 +83,13 @@ export function Reader({
           headers: { 'x-user-id': user.id },
         });
     const bookRequest: Promise<{ data: Book }> = isAdminPreview
-      ? api.get<Book[]>('/admin/books', { headers: { 'x-user-id': user.id } }).then((response) => { const found = response.data.find((item) => item.id === bookId); if (!found) throw new Error('Book not found'); return { data: found }; })
+      ? api
+          .get<Book[]>('/admin/books', { headers: { 'x-user-id': user.id } })
+          .then((response) => {
+            const found = response.data.find((item) => item.id === bookId);
+            if (!found) throw new Error('Book not found');
+            return { data: found };
+          })
       : api.get<Book>(`/books/${bookId}`);
     Promise.all([
       bookRequest,
@@ -104,32 +113,42 @@ export function Reader({
     };
   }, [bookId, user.id, isAdminPreview, onError]);
 
-  const save = useCallback(async (nextPage: number) => {
-    if (isAdminPreview) return;
-    try {
-      await api.post(
-        `/library/${bookId}/progress`,
-        { pageNumber: nextPage },
-        { headers: { 'x-user-id': user.id } },
-      );
-    } catch (e) {
-      onError(errorMessage(e));
-    }
-  }, [bookId, isAdminPreview, onError, user.id]);
+  const save = useCallback(
+    async (nextPage: number) => {
+      if (isAdminPreview) return;
+      try {
+        await api.post(
+          `/library/${bookId}/progress`,
+          { pageNumber: nextPage },
+          { headers: { 'x-user-id': user.id } },
+        );
+      } catch (e) {
+        onError(errorMessage(e));
+      }
+    },
+    [bookId, isAdminPreview, onError, user.id],
+  );
 
-  const goTo = useCallback((nextPage: number) => {
-    const next = Math.min(
-      totalPages || Number.MAX_SAFE_INTEGER,
-      Math.max(1, Math.floor(nextPage) || 1),
-    );
-    setPage(next);
-    setPageInput(String(next));
-    void save(next);
-  }, [save, totalPages]);
+  const goTo = useCallback(
+    (nextPage: number) => {
+      const next = Math.min(
+        totalPages || Number.MAX_SAFE_INTEGER,
+        Math.max(1, Math.floor(nextPage) || 1),
+      );
+      setPage(next);
+      setPageInput(String(next));
+      void save(next);
+    },
+    [save, totalPages],
+  );
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (
+        event.target instanceof HTMLInputElement ||
+        event.target instanceof HTMLTextAreaElement
+      )
+        return;
       if (event.key === 'ArrowLeft') goTo(page - 1);
       if (event.key === 'ArrowRight') goTo(page + 1);
     };
@@ -230,4 +249,3 @@ export function Reader({
     </main>
   );
 }
-

@@ -194,4 +194,3 @@ export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
     </main>
   );
 }
-

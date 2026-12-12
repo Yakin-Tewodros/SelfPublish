@@ -89,7 +89,7 @@ export function Admin({
       </aside>
       <div className="admin-content">
         <div className="page-intro compact">
-        <p className="eyebrow">ADMIN</p>
+          <p className="eyebrow">ADMIN</p>
           <h1>
             Keep the shelf
             <br />
@@ -223,4 +223,3 @@ export function Admin({
     </main>
   );
 }
-

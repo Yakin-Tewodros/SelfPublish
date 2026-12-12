@@ -9,13 +9,7 @@ import { AdminDashboard, AdminSection } from './pages/AdminShell';
 import { AuthorStudio } from './pages/AuthorStudio';
 import { Browse, Home } from './pages/Catalog';
 import { BookDetail } from './pages/BookDetail';
-import type {
-  AuthResponse,
-  Book,
-  Category,
-  LibraryItem,
-  User,
-} from './types';
+import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
 import { currentRoute, navigate } from './utils/navigation';
 import './App.css';
 
@@ -214,11 +208,7 @@ function App() {
       ) : route.view === 'library' && user ? (
         <Library user={user} onError={setError} />
       ) : route.view === 'author' && user ? (
-        <AuthorStudio
-          user={user}
-          categories={categories}
-          onError={setError}
-        />
+        <AuthorStudio user={user} categories={categories} onError={setError} />
       ) : route.view === 'upload' && user ? (
         <UploadPage user={user} categories={categories} onError={setError} />
       ) : route.view === 'admin' && user ? (
@@ -275,7 +265,5 @@ function App() {
     </div>
   );
 }
-
-
 
 export default App;

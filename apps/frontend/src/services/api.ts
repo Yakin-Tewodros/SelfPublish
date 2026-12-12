@@ -11,7 +11,10 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-export function errorMessage(error: unknown, fallback = 'Something went wrong') {
+export function errorMessage(
+  error: unknown,
+  fallback = 'Something went wrong',
+) {
   if (axios.isAxiosError(error)) {
     const message = error.response?.data?.message;
     if (Array.isArray(message)) return message.join(', ');
