@@ -65,6 +65,10 @@ export function BookDetail({
         {},
         { headers: { 'x-user-id': user.id } },
       );
+      if (response.data.checkoutUrl) {
+        window.location.assign(response.data.checkoutUrl);
+        return;
+      }
       setOwned(true);
       if (response.data.alreadyOwned)
         onError('This book is already in your library.');

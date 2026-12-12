@@ -5,6 +5,7 @@ export function navigate(view: View, id?: string) {
 }
 
 export function currentRoute(): { view: View; id?: string } {
-  const [view, id] = window.location.hash.replace('#/', '').split('/');
+  const [path] = window.location.hash.replace('#/', '').split('?');
+  const [view, id] = path.split('/');
   return { view: (view || 'home') as View, id };
 }

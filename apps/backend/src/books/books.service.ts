@@ -271,19 +271,70 @@ export class BooksService {
     });
     if (existing) return { success: true, alreadyOwned: true, message: 'This book is already in your library' };
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          readerId: user.id,
-          total: book.price,
-          status: 'COMPLETED',
-          items: { create: { bookId: book.id, price: book.price } },
-        },
-      });
-      await tx.libraryItem.create({ data: { userId: user.id, bookId: book.id } });
-      return created;
+    const amount = Math.round(book.price * 100);
+    if (amount < 100) throw new BadRequestException('Book price must be at least Br 1.00 for Chapa test checkout');
+    const merchantReference = `SP${randomUUID().replace(/-/g, '').slice(0, 18)}`;
+    const callbackBaseUrl = process.env.CHAPA_CALLBACK_URL || `${process.env.PUBLIC_BACKEND_URL || 'http://localhost:3000'}/api/payments/chapa/callback`;
+    const returnBaseUrl = process.env.CHAPA_RETURN_URL || `${process.env.PUBLIC_BACKEND_URL || 'http://localhost:3000'}/api/payments/chapa/return`;
+    const callbackUrl = `${callbackBaseUrl}${callbackBaseUrl.includes('?') ? '&' : '?'}merchant_reference=${encodeURIComponent(merchantReference)}`;
+    const returnUrl = `${returnBaseUrl}${returnBaseUrl.includes('?') ? '&' : '?'}merchant_reference=${encodeURIComponent(merchantReference)}`;
+    const privateKey = process.env.CHAPA_TEST_PRIVATE_KEY;
+    if (!privateKey) throw new BadRequestException('Chapa test private key is not configured');
+
+    await this.prisma.paymentAttempt.create({ data: { userId: user.id, bookId: book.id, merchantReference, amount } });
+    const response = await fetch('https://api.chapa.global/v2/payments/hosted', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${privateKey}`, 'Content-Type': 'application/json', 'Idempotency-Key': merchantReference },
+      body: JSON.stringify({
+        amount,
+        currency: 'ETB',
+        merchant_reference: merchantReference,
+        customer: { first_name: user.name.split(' ')[0], last_name: user.name.split(' ').slice(1).join(' ') || user.name, email: user.email },
+        callback_url: callbackUrl,
+        return_url: returnUrl,
+        meta: { book_id: book.id, user_id: user.id },
+        customization: { title: `SelfPublish: ${book.title}`, description: 'Online book purchase' },
+      }),
     });
-    return { success: true, alreadyOwned: false, order };
+    const payload = await response.json() as { status?: string; message?: string; data?: { checkout_url?: string; chapa_reference?: string } };
+    if (!response.ok || payload.status !== 'success' || !payload.data?.checkout_url) {
+      await this.prisma.paymentAttempt.update({ where: { merchantReference }, data: { status: 'INITIALIZATION_FAILED' } });
+      throw new BadRequestException(payload.message || 'Chapa could not initialize checkout');
+    }
+    await this.prisma.paymentAttempt.update({ where: { merchantReference }, data: { chapaReference: payload.data.chapa_reference || null } });
+    return { success: true, alreadyOwned: false, checkoutUrl: payload.data.checkout_url, merchantReference };
+  }
+
+  async completeChapaPayment(reference?: string, merchantReference?: string) {
+    const attempt = reference
+      ? await this.prisma.paymentAttempt.findFirst({ where: { chapaReference: reference }, include: { book: true } })
+      : merchantReference
+        ? await this.prisma.paymentAttempt.findUnique({ where: { merchantReference }, include: { book: true } })
+        : null;
+    if (!attempt) throw new NotFoundException('Payment attempt not found');
+    if (attempt.status === 'COMPLETED') return attempt;
+    const privateKey = process.env.CHAPA_TEST_PRIVATE_KEY;
+    if (!privateKey) throw new BadRequestException('Chapa test private key is not configured');
+    const paymentReference = reference || attempt.chapaReference || attempt.merchantReference;
+    const response = await fetch(`https://api.chapa.global/v2/payments/${encodeURIComponent(paymentReference)}/verify`, { headers: { Authorization: `Bearer ${privateKey}` } });
+    const payload = await response.json() as { data?: { status?: string; amount?: number; currency?: string; merchant_reference?: string }; message?: string };
+    const payment = payload.data;
+    if (!response.ok || payment?.status !== 'SUCCESS' || payment.amount !== attempt.amount || payment.currency !== attempt.currency || (payment.merchant_reference && payment.merchant_reference !== attempt.merchantReference)) {
+      await this.prisma.paymentAttempt.update({ where: { id: attempt.id }, data: { status: payment?.status || 'FAILED' } });
+      throw new BadRequestException(payload.message || 'Payment was not completed');
+    }
+    const completed = await this.prisma.$transaction(async (tx) => {
+      const existing = await tx.libraryItem.findUnique({ where: { userId_bookId: { userId: attempt.userId, bookId: attempt.bookId } } });
+      if (existing) {
+        await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'COMPLETED' } });
+        return existing;
+      }
+      const order = await tx.order.create({ data: { readerId: attempt.userId, total: attempt.book.price, status: 'COMPLETED', items: { create: { bookId: attempt.bookId, price: attempt.book.price } } } });
+      await tx.paymentAttempt.update({ where: { id: attempt.id }, data: { status: 'COMPLETED' } });
+      await tx.libraryItem.create({ data: { userId: attempt.userId, bookId: attempt.bookId } });
+      return order;
+    });
+    return completed;
   }
 
   async listLibrary(userId?: string) {

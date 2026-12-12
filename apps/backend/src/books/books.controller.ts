@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  Redirect,
   StreamableFile,
   UploadedFiles,
   UseInterceptors,
@@ -114,6 +115,18 @@ export class BooksController {
   @Post('books/:id/purchase')
   purchase(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
     return this.books.purchase(userId, id);
+  }
+
+  @Get('payments/chapa/return')
+  @Redirect()
+  async chapaReturn(@Query('ref') ref?: string, @Query('reference') reference?: string, @Query('merchant_reference') merchantReference?: string) {
+    await this.books.completeChapaPayment(reference || ref, merchantReference);
+    return { url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/#/library?payment=success`, statusCode: 302 };
+  }
+
+  @Post('payments/chapa/callback')
+  async chapaCallback(@Body() body: { ref?: string; reference?: string; chapa_reference?: string; merchant_reference?: string }) {
+    return this.books.completeChapaPayment(body.reference || body.chapa_reference || body.ref, body.merchant_reference);
   }
 
   @Get('library')

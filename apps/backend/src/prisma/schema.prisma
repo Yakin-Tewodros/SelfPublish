@@ -22,6 +22,7 @@ model User {
   readingProgress ReadingProgress[]
   reviews         Review[]
   sessions        Session[]
+  paymentAttempts PaymentAttempt[]
 
   @@index([role])
 }
@@ -56,6 +57,7 @@ model Book {
   orderItems       OrderItem[]
   readingProgress  ReadingProgress[]
   reviews          Review[]
+  paymentAttempts  PaymentAttempt[]
 
   @@index([status, createdAt])
   @@index([authorId])
@@ -83,6 +85,24 @@ model Order {
   items     OrderItem[]
 
   @@index([readerId, createdAt])
+}
+
+model PaymentAttempt {
+  id                String   @id @default(cuid())
+  userId            String
+  bookId            String
+  merchantReference String   @unique
+  chapaReference    String?
+  amount            Int
+  currency          String   @default("ETB")
+  status            String   @default("PENDING")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book              Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([chapaReference])
 }
 
 model OrderItem {

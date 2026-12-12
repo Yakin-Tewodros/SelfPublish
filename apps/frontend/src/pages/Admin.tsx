@@ -66,7 +66,7 @@ export function Admin({
   return (
     <main className="page admin-layout" data-section={section}>
       <aside className="admin-sidebar">
-        <p className="eyebrow">PLATFORM ADMIN</p>
+        <p className="eyebrow">ADMIN</p>
         <h2>Control room</h2>
         <button
           className={section === 'queue' ? 'active' : ''}
@@ -89,7 +89,7 @@ export function Admin({
       </aside>
       <div className="admin-content">
         <div className="page-intro compact">
-          <p className="eyebrow">PLATFORM ADMIN</p>
+        <p className="eyebrow">ADMIN</p>
           <h1>
             Keep the shelf
             <br />

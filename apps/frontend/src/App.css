@@ -97,3 +97,11 @@ select { appearance:none; background-image:linear-gradient(45deg,transparent 50%
 .admin-section-shell > .admin-layout > .admin-content { min-width:0; }
 .empty { border-radius:18px; background:rgba(255,255,255,.38); }
 @media (prefers-reduced-motion: reduce) { .book-card,.stat-card { transform:none !important; transition:none; } }
+@media (max-width:800px) {
+  .browse-header { grid-template-columns:1fr; gap:24px; }
+  .browse-header .filters { width:100%; grid-template-columns:1fr 1fr; }
+  .admin-section-shell { grid-template-columns:1fr; gap:26px; padding:52px 0; }
+  .admin-section-shell > .admin-section-nav { border-right:0; border-bottom:1px solid var(--line); padding:0 0 18px; }
+  .admin-section-nav h2 { margin-bottom:14px; }
+  .admin-section-nav button { display:inline-block; width:auto; margin-right:10px; }
+}
