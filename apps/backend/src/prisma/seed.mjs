@@ -57,26 +57,38 @@ async function main() {
 
   const admin = await prisma.user.upsert({
     where: { email: 'admin@selfpublish.test' },
-    update: { name: 'Platform Administrator', role: 'ADMIN' },
-    create: { email: 'admin@selfpublish.test', name: 'Platform Administrator', role: 'ADMIN' },
+    update: { name: 'Administrator', role: 'ADMIN' },
+    create: {
+      email: 'admin@selfpublish.test',
+      name: 'Administrator',
+      role: 'ADMIN',
+    },
   });
   const author = await prisma.user.upsert({
     where: { email: 'author@selfpublish.test' },
     update: { name: 'Demo Author', role: 'AUTHOR' },
-    create: { email: 'author@selfpublish.test', name: 'Demo Author', role: 'AUTHOR' },
+    create: {
+      email: 'author@selfpublish.test',
+      name: 'Demo Author',
+      role: 'AUTHOR',
+    },
   });
   await prisma.user.upsert({
     where: { email: 'reader@selfpublish.test' },
     update: { name: 'Demo Reader', role: 'READER' },
-    create: { email: 'reader@selfpublish.test', name: 'Demo Reader', role: 'READER' },
+    create: {
+      email: 'reader@selfpublish.test',
+      name: 'Demo Reader',
+      role: 'READER',
+    },
   });
 
   const categoryRows = [
     ['Fiction', 'fiction'],
     ['Business', 'business'],
-    ['Technology', 'technology'],
+    ['Tech', 'technology'],
     ['Education', 'education'],
-    ['Personal Development', 'personal-development'],
+    ['Self Help', 'personal-development'],
   ];
   const categories = {};
   for (const [name, slug] of categoryRows) {
@@ -88,14 +100,44 @@ async function main() {
   }
 
   const samples = [
-    { title: 'The Art of Starting', description: 'A practical guide to turning ideas into meaningful projects.', price: 8.5, categoryId: categories.business.id, status: 'APPROVED' },
-    { title: 'Stories Between Pages', description: 'A collection of short stories about people, places, and possibility.', price: 5.99, categoryId: categories.fiction.id, status: 'APPROVED' },
-    { title: 'Digital Foundations', description: 'An approachable introduction to the digital world and its tools.', price: 12, categoryId: categories.technology.id, status: 'APPROVED' },
-    { title: 'Learning Every Day', description: 'Small habits and practical techniques for lifelong learning.', price: 6.25, categoryId: categories.education.id, status: 'PENDING' },
+    {
+      title: 'The Art of Starting',
+      description:
+        'A practical guide to turning ideas into meaningful projects.',
+      price: 8.5,
+      categoryId: categories.business.id,
+      status: 'APPROVED',
+    },
+    {
+      title: 'Stories Between Pages',
+      description:
+        'A collection of short stories about people, places, and possibility.',
+      price: 5.99,
+      categoryId: categories.fiction.id,
+      status: 'APPROVED',
+    },
+    {
+      title: 'Digital Foundations',
+      description:
+        'An approachable introduction to the digital world and its tools.',
+      price: 12,
+      categoryId: categories.technology.id,
+      status: 'APPROVED',
+    },
+    {
+      title: 'Learning Every Day',
+      description:
+        'Small habits and practical techniques for lifelong learning.',
+      price: 6.25,
+      categoryId: categories.education.id,
+      status: 'PENDING',
+    },
   ];
 
   for (const sample of samples) {
-    const exists = await prisma.book.findFirst({ where: { title: sample.title, authorId: author.id } });
+    const exists = await prisma.book.findFirst({
+      where: { title: sample.title, authorId: author.id },
+    });
     if (!exists) {
       await prisma.book.create({
         data: {
@@ -111,7 +153,9 @@ async function main() {
   }
 
   console.log('SelfPublish demo data ready.');
-  console.log('Demo accounts: admin@selfpublish.test, author@selfpublish.test, reader@selfpublish.test');
+  console.log(
+    'Demo accounts: admin@selfpublish.test, author@selfpublish.test, reader@selfpublish.test',
+  );
 }
 
 main()

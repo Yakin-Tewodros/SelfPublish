@@ -41,7 +41,7 @@ type Book = {
   price: number;
   status: string;
   createdAt: string;
-  author: { name: string };
+  author: { id?: string; name: string };
   category?: Category | null;
   originalFilename?: string;
   coverUrl?: string | null;
@@ -107,6 +107,9 @@ function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [ownedBookIds, setOwnedBookIds] = useState<string[]>([]);
+  const [adminNeedsAttention, setAdminNeedsAttention] = useState(false);
+  const [topbarHidden, setTopbarHidden] = useState(false);
 
   useEffect(() => {
     const onHash = () => {
@@ -116,6 +119,20 @@ function App() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  useEffect(() => {
+    if (!user || (user.role !== 'READER' && user.role !== 'AUTHOR')) return;
+    api.get<LibraryItem[]>('/library', { headers: { 'x-user-id': user.id } }).then((response) => setOwnedBookIds(response.data.map((item) => item.book.id))).catch(() => setOwnedBookIds([]));
+  }, [user]);
+  useEffect(() => {
+    let previousY = window.scrollY;
+    const onScroll = () => { const currentY = window.scrollY; setTopbarHidden(currentY > 72 && currentY > previousY); previousY = currentY; };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+  useEffect(() => {
+    if (user?.role !== 'ADMIN') return;
+    api.get<Record<string, number>>('/admin/stats', { headers: { 'x-user-id': user.id } }).then((response) => setAdminNeedsAttention((response.data.pendingBooks || 0) > 0)).catch(() => setAdminNeedsAttention(false));
+  }, [user]);
   useEffect(() => {
     const sessionRequest = localStorage.getItem('selfpublish-token')
       ? api.get<User>('/auth/me')
@@ -163,7 +180,7 @@ function App() {
 
   return (
     <div className={`app-shell${route.view === 'read' ? ' reader-shell' : ''}`}>
-      <header className="topbar">
+      <header className={`topbar${topbarHidden ? ' topbar-hidden' : ''}`}>
         <button className="brand" onClick={() => navigate('home')}>
           <span className="brand-mark">SP</span>
           <span>SelfPublish</span>
@@ -177,13 +194,13 @@ function App() {
             <button className={route.view === 'author' ? 'active' : ''} onClick={() => navigate('author')}>Author studio</button>
           )}
           {user?.role === 'ADMIN' && (
-          <button className={route.view === 'admin' && !route.id ? 'active' : ''} onClick={() => navigate('admin')}>Admin overview</button>
+          <button className={`overview-top-nav${route.view === 'admin' && !route.id ? ' active' : ''}`} onClick={() => navigate('admin')}>Admin overview{adminNeedsAttention && <span className="admin-alert-badge">!</span>}</button>
           )}
         </nav>
         <div className="account-area">
           {user ? (
             <>
-              <span className="user-name">{user.name}</span>
+              <span className="user-name">{user.name}</span><span className="profile-avatar" aria-label={`${user.name} profile`}><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="10" r="5" /><path d="M6 28c1.4-6.1 4.8-9 10-9s8.6 2.9 10 9" /></svg></span>
               <button className="button ghost small" onClick={logout}>
                 Sign out
               </button>
@@ -214,7 +231,7 @@ function App() {
       ) : route.view === 'signup' ? (
         <Signup onLogin={login} />
       ) : route.view === 'browse' ? (
-        <Browse books={books} categories={categories} user={user} onError={setError} />
+        <Browse books={books} categories={categories} user={user} ownedBookIds={ownedBookIds} onError={setError} />
       ) : route.view === 'detail' && route.id ? (
         <BookDetail bookId={route.id} user={user} onError={setError} />
       ) : route.view === 'library' && user ? (
@@ -231,7 +248,7 @@ function App() {
         route.id === 'queue' ||
         route.id === 'users' ||
         route.id === 'orders' ? (
-          <Admin user={user} section={route.id} onError={setError} />
+          <AdminSection user={user} section={route.id} onError={setError} />
         ) : (
           <AdminDashboard user={user} onError={setError} />
         )
@@ -246,6 +263,7 @@ function App() {
           newBooks={visibleBooks}
           popularBooks={popularBooks}
           user={user}
+          ownedBookIds={ownedBookIds}
           onError={setError}
           onBrowse={() => navigate('browse')}
         />
@@ -262,12 +280,14 @@ function Home({
   newBooks,
   popularBooks,
   user,
+  ownedBookIds,
   onError,
   onBrowse,
 }: {
   newBooks: Book[];
   popularBooks: Book[];
   user: User | null;
+  ownedBookIds: string[];
   onError: (message: string) => void;
   onBrowse: () => void;
 }) {
@@ -313,7 +333,7 @@ function Home({
         {newBooks.length ? (
           <div className="book-grid">
             {newBooks.map((book) => (
-              <BookCard key={book.id} book={book} user={user} onError={onError} />
+              <BookCard key={book.id} book={book} user={user} owned={ownedBookIds.includes(book.id) || (user?.role === 'AUTHOR' && book.author.id === user.id)} onError={onError} />
             ))}
           </div>
         ) : (
@@ -333,7 +353,7 @@ function Home({
         {popularBooks.length ? (
           <div className="book-grid">
             {popularBooks.slice(0, 3).map((book) => (
-              <BookCard key={book.id} book={book} user={user} onError={onError} />
+              <BookCard key={book.id} book={book} user={user} owned={ownedBookIds.includes(book.id) || (user?.role === 'AUTHOR' && book.author.id === user.id)} onError={onError} />
             ))}
           </div>
         ) : (
@@ -344,12 +364,12 @@ function Home({
   );
 }
 
-function BookCard({ book, user, onError }: { book: Book; user: User | null; onError: (message: string) => void }) {
+function BookCard({ book, user, owned, onError }: { book: Book; user: User | null; owned: boolean; onError: (message: string) => void }) {
   const rating = averageRating(book);
   async function getBook(event: MouseEvent) {
     event.stopPropagation();
     if (!user) { navigate('login'); return; }
-    if (user.role === 'ADMIN') { navigate('read', book.id); return; }
+    if (user.role === 'ADMIN' || owned) { navigate('read', book.id); return; }
     if (user.role !== 'READER' && user.role !== 'AUTHOR') { onError('Only readers and authors can purchase books.'); return; }
     try { await api.post(`/books/${book.id}/purchase`, {}, { headers: { 'x-user-id': user.id } }); navigate('read', book.id); } catch (e) { onError(errorMessage(e)); }
   }
@@ -368,7 +388,7 @@ function BookCard({ book, user, onError }: { book: Book; user: User | null; onEr
             ? `★ ${rating.toFixed(1)} · ${book.reviews?.length || 0}`
             : 'No ratings yet'}
         </p>
-        <div className="price-row"><button className="get-button" onClick={getBook}>{user?.role === 'ADMIN' ? 'Read' : 'Get'}</button><p className="price">{money(book.price)}</p></div>
+        <div className="price-row"><button className={`get-button${owned || user?.role === 'ADMIN' ? ' read-button' : ''}`} onClick={getBook}>{owned || user?.role === 'ADMIN' ? 'Read' : 'Get'}</button><p className="price">{money(book.price)}</p></div>
       </div>
     </article>
   );
@@ -390,11 +410,13 @@ function Browse({
   books,
   categories,
   user,
+  ownedBookIds,
   onError,
 }: {
   books: Book[];
   categories: Category[];
   user: User | null;
+  ownedBookIds: string[];
   onError: (message: string) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -422,6 +444,7 @@ function Browse({
   );
   return (
     <main className="page">
+      <div className="browse-header">
       <div className="page-intro">
         <p className="eyebrow">THE CATALOG</p>
         <h1>
@@ -475,10 +498,11 @@ function Browse({
           <option value="rating">Highest rated</option>
         </select>
       </div>
+      </div>
       {sorted.length ? (
         <div className="book-grid browse-grid">
           {sorted.map((book) => (
-            <BookCard key={book.id} book={book} user={user} onError={onError} />
+            <BookCard key={book.id} book={book} user={user} owned={ownedBookIds.includes(book.id) || (user?.role === 'AUTHOR' && book.author.id === user.id)} onError={onError} />
           ))}
         </div>
       ) : (
@@ -521,6 +545,7 @@ function BookDetail({
         setBook(bookResponse.data);
         setOwned(
           user?.role === 'ADMIN' ||
+            (user?.role === 'AUTHOR' && bookResponse.data.author.id === user.id) ||
             Boolean(
               libraryResponse?.data.some((item) => item.book.id === bookId),
             ),
@@ -1043,10 +1068,12 @@ function Author({
           books.map((book) =>
             editing?.id === book.id ? (
               <form
-                className="edit-book-form"
+                className="edit-book-form legacy-edit-form"
                 onSubmit={saveBook}
                 key={book.id}
               >
+                <div className="edit-modal-heading"><div><p className="eyebrow">EDIT SUBMISSION</p><h2>{book.title}</h2></div><div className="edit-cover-preview"><BookCover book={book} /></div></div>
+                <div className="edit-modal-heading"><div><p className="eyebrow">EDIT SUBMISSION</p><h2>{book.title}</h2></div><div className="edit-cover-preview"><BookCover book={book} /></div></div>
                 <label>
                   Title
                   <input name="title" defaultValue={book.title} required />
@@ -1347,8 +1374,11 @@ function Reader({
       : api.get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`, {
           headers: { 'x-user-id': user.id },
         });
+    const bookRequest: Promise<{ data: Book }> = isAdminPreview
+      ? api.get<Book[]>('/admin/books', { headers: { 'x-user-id': user.id } }).then((response) => { const found = response.data.find((item) => item.id === bookId); if (!found) throw new Error('Book not found'); return { data: found }; })
+      : api.get<Book>(`/books/${bookId}`);
     Promise.all([
-      api.get<Book>(`/books/${bookId}`),
+      bookRequest,
       api.get(`/library/${bookId}/read`, {
         headers: { 'x-user-id': user.id },
         responseType: 'blob',
@@ -1369,21 +1399,7 @@ function Reader({
     };
   }, [bookId, user.id, isAdminPreview, onError]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement
-      )
-        return;
-      if (event.key === 'ArrowLeft') goTo(page - 1);
-      if (event.key === 'ArrowRight') goTo(page + 1);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [page, totalPages]);
-
-  async function save(nextPage: number) {
+  const save = useCallback(async (nextPage: number) => {
     if (isAdminPreview) return;
     try {
       await api.post(
@@ -1394,9 +1410,9 @@ function Reader({
     } catch (e) {
       onError(errorMessage(e));
     }
-  }
+  }, [bookId, isAdminPreview, onError, user.id]);
 
-  function goTo(nextPage: number) {
+  const goTo = useCallback((nextPage: number) => {
     const next = Math.min(
       totalPages || Number.MAX_SAFE_INTEGER,
       Math.max(1, Math.floor(nextPage) || 1),
@@ -1404,7 +1420,17 @@ function Reader({
     setPage(next);
     setPageInput(String(next));
     void save(next);
-  }
+  }, [save, totalPages]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (event.key === 'ArrowLeft') goTo(page - 1);
+      if (event.key === 'ArrowRight') goTo(page + 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [goTo, page]);
 
   function submitPage(e: FormEvent) {
     e.preventDefault();
@@ -1753,6 +1779,14 @@ function AuthorWithCover({
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!editing) return;
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => { if (event.key === 'Escape') setEditing(null); };
+    const closeOnOutsideClick = (event: globalThis.MouseEvent) => { const target = event.target as HTMLElement; if (!target.closest('.edit-book-form')) setEditing(null); };
+    document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    return () => { document.removeEventListener('keydown', closeOnEscape); document.removeEventListener('mousedown', closeOnOutsideClick); };
+  }, [editing]);
   async function saveBook(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!editing) return;
@@ -1842,9 +1876,13 @@ function AuthorWithCover({
         {books.length ? (
           books.map((book) =>
             editing?.id === book.id ? (
+              <>
+              <div className="modal-click-catcher" onMouseDown={() => setEditing(null)} />
               <form
-                className="edit-book-form"
+                className="edit-book-form author-edit-modal"
                 onSubmit={saveBook}
+                onKeyDown={(event) => { if (event.key === 'Escape') setEditing(null); }}
+                onMouseDown={(event) => event.stopPropagation()}
                 key={book.id}
               >
                 <label>
@@ -1888,6 +1926,7 @@ function AuthorWithCover({
                     </select>
                   </label>
                 </div>
+                <div className="edit-modal-heading"><div><p className="eyebrow">EDIT SUBMISSION</p><h2>{book.title}</h2></div><div className="edit-cover-preview"><BookCover book={book} /></div></div>
                 <label className="file-drop">
                   Book cover image (optional)
                   <input
@@ -1914,6 +1953,7 @@ function AuthorWithCover({
                   </button>
                 </div>
               </form>
+              </>
             ) : (
               <div className="submission author-submission" key={book.id}>
                 <div>
@@ -1958,6 +1998,12 @@ function AuthorWithCover({
 
 void Author;
 
+function AdminSection({ user, section, onError }: { user: User; section: 'queue' | 'users' | 'orders'; onError: (message: string) => void }) {
+  const [pending, setPending] = useState(false);
+  useEffect(() => { api.get<Record<string, number>>('/admin/stats', { headers: { 'x-user-id': user.id } }).then((response) => setPending((response.data.pendingBooks || 0) > 0)).catch(() => setPending(false)); }, [user.id]);
+  return <div className="admin-section-shell"><aside className="admin-section-nav"><p className="eyebrow">PLATFORM ADMIN</p><h2>Control room</h2><button className="overview-nav-button" onClick={() => navigate('admin')}>Overview</button><button className={`overview-nav-button${section === 'queue' ? ' active' : ''}`} onClick={() => navigate('admin', 'queue')}>Moderation queue{pending && <span className="admin-alert-badge">!</span>}</button><button className={section === 'users' ? 'active' : ''} onClick={() => navigate('admin', 'users')}>Users</button><button className={section === 'orders' ? 'active' : ''} onClick={() => navigate('admin', 'orders')}>Orders</button></aside><Admin user={user} section={section} onError={onError} /></div>;
+}
+
 function AdminDashboard({
   user,
   onError,
@@ -1979,11 +2025,11 @@ function AdminDashboard({
       <aside className="admin-sidebar">
         <p className="eyebrow">PLATFORM ADMIN</p>
         <h2>Control room</h2>
-        <button className="active" onClick={() => navigate('admin')}>
+        <button className="active overview-nav-button" onClick={() => navigate('admin')}>
           Overview
         </button>
-        <button onClick={() => navigate('admin', 'queue')}>
-          Moderation queue
+        <button className="overview-nav-button" onClick={() => navigate('admin', 'queue')}>
+          Moderation queue{(stats.pendingBooks || 0) > 0 && <span className="admin-alert-badge">!</span>}
         </button>
         <button onClick={() => navigate('admin', 'users')}>Users</button>
         <button onClick={() => navigate('admin', 'orders')}>Orders</button>
