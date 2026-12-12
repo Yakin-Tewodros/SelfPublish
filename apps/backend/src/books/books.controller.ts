@@ -34,8 +34,8 @@ export class BooksController {
   }
 
   @Get('books')
-  getBooks(@Query('search') search?: string, @Query('category') category?: string) {
-    return this.books.listPublished(search, category);
+  getBooks(@Query('search') search?: string, @Query('category') category?: string, @Query('sort') sort?: string) {
+    return this.books.listPublished(search, category, sort);
   }
 
   @Get('books/popular')
@@ -94,6 +94,16 @@ export class BooksController {
   @Delete('books/:id')
   deleteBook(@Headers('x-user-id') userId: string | undefined, @Param('id') id: string) {
     return this.books.deleteBook(userId, id);
+  }
+
+  @Patch('books/:id/cover')
+  @UseInterceptors(FileFieldsInterceptor([{ name: 'cover', maxCount: 1 }], { limits: { fileSize: 5 * 1024 * 1024 } }))
+  updateCover(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @UploadedFiles() files?: { cover?: UploadedAsset[] },
+  ) {
+    return this.books.updateCover(userId, id, files?.cover?.[0]);
   }
 
   @Get('books/:id')

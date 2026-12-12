@@ -33,7 +33,7 @@ export class BooksService {
     return user;
   }
 
-  async listPublished(search?: string, category?: string) {
+  async listPublished(search?: string, category?: string, sort?: string) {
     const term = search?.trim();
     return this.prisma.book.findMany({
       where: {
@@ -52,9 +52,10 @@ export class BooksService {
       include: {
         author: { select: { id: true, name: true } },
         category: true,
+        reviews: { select: { rating: true } },
         _count: { select: { reviews: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: sort === 'popular' ? [{ orderItems: { _count: 'desc' } }, { createdAt: 'desc' }] : { createdAt: 'desc' },
     });
   }
 
@@ -64,6 +65,7 @@ export class BooksService {
       include: {
         author: { select: { id: true, name: true } },
         category: true,
+        reviews: { select: { rating: true } },
         _count: { select: { reviews: true, orderItems: true } },
       },
       orderBy: [{ orderItems: { _count: 'desc' } }, { createdAt: 'desc' }],
@@ -103,7 +105,7 @@ export class BooksService {
 
   async createReview(userId: string | undefined, bookId: string, body: { rating?: number; comment?: string }) {
     const user = await this.requireUser(userId);
-    if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') throw new ForbiddenException('Reader or author account required');
     const rating = Math.floor(Number(body.rating));
     if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new BadRequestException('Rating must be between 1 and 5');
     const item = await this.prisma.libraryItem.findUnique({ where: { userId_bookId: { userId: user.id, bookId } } });
@@ -227,6 +229,22 @@ export class BooksService {
     return this.prisma.book.update({ where: { id: bookId }, data, include: { category: true } });
   }
 
+  async updateCover(userId: string | undefined, bookId: string, cover?: UploadedPdf) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR') throw new ForbiddenException('Author account required');
+    if (!cover || !cover.mimetype.startsWith('image/') || cover.size > 5 * 1024 * 1024) {
+      throw new BadRequestException('Choose an image cover smaller than 5 MB');
+    }
+    const book = await this.prisma.book.findFirst({ where: { id: bookId, authorId: user.id } });
+    if (!book) throw new NotFoundException('Book not found');
+    await mkdir(this.uploadDir, { recursive: true });
+    const filename = `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}`;
+    await writeFile(path.join(this.uploadDir, filename), cover.buffer);
+    await this.prisma.book.update({ where: { id: book.id }, data: { coverUrl: filename } });
+    if (book.coverUrl && !book.coverUrl.endsWith('.pdf.first-page.png')) await unlink(path.join(this.uploadDir, book.coverUrl)).catch(() => undefined);
+    return { coverUrl: filename };
+  }
+
   async deleteBook(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
     if (user.role !== 'AUTHOR') throw new ForbiddenException('Author account required');
@@ -244,7 +262,7 @@ export class BooksService {
 
   async purchase(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
-    if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') throw new ForbiddenException('Reader or author account required');
     const book = await this.prisma.book.findFirst({ where: { id: bookId, status: 'APPROVED' } });
     if (!book) throw new NotFoundException('Book is not available');
 
@@ -270,7 +288,7 @@ export class BooksService {
 
   async listLibrary(userId?: string) {
     const user = await this.requireUser(userId);
-    if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') throw new ForbiddenException('Reader or author account required');
     return this.prisma.libraryItem.findMany({
       where: { userId: user.id },
       include: {
@@ -292,7 +310,7 @@ export class BooksService {
       if (!fileStats?.isFile()) throw new NotFoundException('The ebook file is missing');
       return { stream: createReadStream(absolutePath), size: fileStats.size, book };
     }
-    if (user.role !== 'READER') throw new ForbiddenException('Reader account required');
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') throw new ForbiddenException('Reader or author account required');
     const item = await this.prisma.libraryItem.findUnique({
       where: { userId_bookId: { userId: user.id, bookId } },
       include: { book: true },
