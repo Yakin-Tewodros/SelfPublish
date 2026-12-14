@@ -172,12 +172,12 @@ export function Reader({
         >
           ← Back to {isAdminPreview ? 'admin queue' : 'library'}
         </button>
-        <div>
-          <p className="eyebrow">
+        {/* <div> */}
+        {/* <p className="eyebrow">
             {isAdminPreview ? 'ADMIN PREVIEW' : 'NOW READING'}
-          </p>
-          <h1>{bookTitle}</h1>
-        </div>
+          </p> */}
+        <h1>{bookTitle}</h1>
+        {/* </div> */}
         <form className="reader-controls" onSubmit={submitPage}>
           <button
             type="button"
@@ -210,23 +210,29 @@ export function Reader({
           <button type="submit" className="button dark small">
             Go
           </button>
-          <button
-            type="button"
-            className="button ghost small"
-            disabled={zoom <= 0.8}
-            onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
-          >
-            −
-          </button>
-          <span className="zoom-value">{Math.round((zoom / 1.35) * 100)}%</span>
-          <button
-            type="button"
-            className="button ghost small"
-            disabled={zoom >= 2.4}
-            onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
-          >
-            +
-          </button>
+          <div className="zoom-controls" aria-label="Zoom controls">
+            <button
+              type="button"
+              className="button ghost small"
+              aria-label="Zoom out"
+              disabled={zoom <= 0.8}
+              onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
+            >
+              −
+            </button>
+            <span className="zoom-value">
+              {Math.round((zoom / 1.35) * 100)}%
+            </span>
+            <button
+              type="button"
+              className="button ghost small"
+              aria-label="Zoom in"
+              disabled={zoom >= 2.4}
+              onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
+            >
+              +
+            </button>
+          </div>
         </form>
       </div>
       {url ? (

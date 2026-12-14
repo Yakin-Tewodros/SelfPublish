@@ -4,6 +4,8 @@ import type { AdminOrder, Book, User } from '../types';
 import { navigate } from '../utils/navigation';
 import { money, statusLabel } from '../utils/format';
 
+type AdminUser = User & { createdAt: string };
+
 export function Admin({
   user,
   section,
@@ -15,7 +17,7 @@ export function Admin({
 }) {
   const [stats, setStats] = useState<Record<string, number>>({});
   const [books, setBooks] = useState<Book[]>([]);
-  const [users, setUsers] = useState<User[]>([]);
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [applications, setApplications] = useState<User[]>([]);
   const load = useCallback(() => {
@@ -23,7 +25,7 @@ export function Admin({
     return Promise.all([
       api.get<Record<string, number>>('/admin/stats', headers),
       api.get<Book[]>('/admin/books', headers),
-      api.get<User[]>('/admin/users', headers),
+      api.get<AdminUser[]>('/admin/users', headers),
       api.get<AdminOrder[]>('/admin/orders', headers),
       api.get<User[]>('/admin/admin-applications', headers),
     ])
@@ -88,14 +90,14 @@ export function Admin({
         </button>
       </aside>
       <div className="admin-content">
-        <div className="page-intro compact">
+        {/* <div className="page-intro compact">
           <p className="eyebrow">ADMIN</p>
           <h1>
             Keep the shelf
             <br />
             <em>thoughtful.</em>
           </h1>
-        </div>
+        </div> */}
         <div className="dashboard-grid admin-stats">
           {[
             ['USERS', stats.users],
@@ -185,38 +187,71 @@ export function Admin({
             </div>
           ))}
         </div>
-        <div className="admin-columns">
-          <div className="panel">
+        <div className="admin-columns admin-data-tables">
+          <div className="panel admin-data-panel">
             <div className="panel-title">
               <h2>Users</h2>
               <span>{users.length}</span>
             </div>
-            {users.map((item) => (
-              <div className="compact-row" key={item.id}>
-                <div>
-                  <strong>{item.name}</strong>
-                  <small>{item.email}</small>
-                </div>
-                <span className="pill">{item.role}</span>
-              </div>
-            ))}
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Account status</th>
+                    <th>Joined</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((item) => (
+                    <tr key={item.id}>
+                      <td>{item.name}</td>
+                      <td>{item.email}</td>
+                      <td>{item.role}</td>
+                      <td>{statusLabel(item.accountStatus || 'APPROVED')}</td>
+                      <td>{new Date(item.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="panel">
+          <div className="panel admin-data-panel">
             <div className="panel-title">
               <h2>Orders</h2>
               <span>{orders.length}</span>
             </div>
-            {orders.map((order) => (
-              <div className="compact-row" key={order.id}>
-                <div>
-                  <strong>{order.reader.name}</strong>
-                  <small>
-                    {order.items.map((item) => item.book.title).join(', ')}
-                  </small>
-                </div>
-                <span>{money(order.total)}</span>
-              </div>
-            ))}
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Books</th>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order.id}>
+                      <td>
+                        {order.reader.name}
+                        <small>{order.reader.email}</small>
+                      </td>
+                      <td>
+                        {order.items.map((item) => item.book.title).join(', ')}
+                      </td>
+                      <td>{statusLabel(order.status)}</td>
+                      <td>{new Date(order.createdAt).toLocaleDateString()}</td>
+                      <td>{money(order.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>

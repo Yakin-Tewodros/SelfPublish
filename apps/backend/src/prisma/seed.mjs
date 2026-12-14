@@ -88,7 +88,7 @@ async function main() {
     ['Business', 'business'],
     ['Tech', 'technology'],
     ['Education', 'education'],
-    ['Self Help', 'personal-development'],
+    ['Self Help', 'self-help'],
   ];
   const categories = {};
   for (const [name, slug] of categoryRows) {

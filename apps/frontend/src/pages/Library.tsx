@@ -29,7 +29,7 @@ export function Library({
       <div className="page-intro compact">
         <p className="eyebrow">YOUR READING ROOM</p>
         <h1>My library.</h1>
-        <p>Books you own, ready to read online.</p>
+        <p>Books you own, ready to read.</p>
       </div>
       <div className="library-search">
         <input
@@ -42,25 +42,24 @@ export function Library({
       {visible.length ? (
         <div className="library-list">
           {visible.map((item) => (
-            <div className="library-row" key={item.book.id}>
-              <div className="mini-cover">{item.book.title.slice(0, 1)}</div>
-              <div>
-                <p className="category">
+            <button
+              className="library-row"
+              key={item.book.id}
+              aria-label={`Read ${item.book.title} online`}
+              onClick={() => navigate('read', item.book.id)}
+            >
+              <span className="mini-cover">{item.book.title.slice(0, 1)}</span>
+              <span className="library-book-details">
+                <span className="category">
                   {item.book.category?.name || 'Independent'} ·{' '}
                   {item.book.author.name}
-                </p>
-                <h3>{item.book.title}</h3>
-                <p>
+                </span>
+                <strong>{item.book.title}</strong>
+                <small>
                   Purchased {new Date(item.purchasedAt).toLocaleDateString()}
-                </p>
-              </div>
-              <button
-                className="button dark"
-                onClick={() => navigate('read', item.book.id)}
-              >
-                Read online →
-              </button>
-            </div>
+                </small>
+              </span>
+            </button>
           ))}
         </div>
       ) : (

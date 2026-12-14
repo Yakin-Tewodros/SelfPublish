@@ -1,11 +1,17 @@
 import { NestFactory } from '@nestjs/core';
+import { RequestMethod } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
 import { PrismaService } from './prisma/prisma.service.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: [
+      { path: '/', method: RequestMethod.GET },
+      { path: 'api', method: RequestMethod.GET },
+    ],
+  });
   const prisma = app.get(PrismaService);
   app.use(async (request: Request, _response: Response, next: NextFunction) => {
     const tokenHeader = request.headers['x-auth-token'];

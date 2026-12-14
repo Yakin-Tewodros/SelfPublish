@@ -135,7 +135,7 @@ export function BookDetail({
               onClick={() => (owned ? navigate('read', bookId) : purchase())}
             >
               {owned
-                ? 'Read online →'
+                ? 'Read →'
                 : buying
                   ? 'Completing purchase…'
                   : 'Purchase →'}

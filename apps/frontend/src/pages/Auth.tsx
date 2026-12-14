@@ -39,14 +39,11 @@ export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
       <div className="auth-card">
         <p className="eyebrow">WELCOME BACK</p>
         <h1>
-          Sign in to your
+          <em>Sign in</em>
           <br />
-          <em>shelf.</em>
+          to your shelf.
         </h1>
-        <p>
-          Registered accounts use email and password. For admin demo access,
-          leave both fields blank and click Sign in.
-        </p>
+        <p></p>
         {users.length > 0 && (
           <label>
             Demo account
