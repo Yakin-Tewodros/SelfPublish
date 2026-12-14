@@ -2,6 +2,8 @@
 
 > **Purpose:** This document is the working handoff for an AI coding assistant. Read it before making changes. It records the known project state, repository locations, architecture, completed setup, constraints, and the recommended implementation sequence.
 >
+> **Hosting:** See [HOSTING.md](./HOSTING.md) for deployment options, configuration, and production-readiness notes.
+>
 > **Last known project update:** 2026-12-09  
 > **Repository:** `~/Projects/SelfPublish`  
 > **Git branch:** `main`  
@@ -153,7 +155,7 @@ Named volumes include:
 - `frontend_node_modules`
 - `book_uploads`
 
-**Data safety rule:** Never run `docker compose down -v`, `docker volume prune`, `prisma migrate reset`, or otherwise delete/recreate database volumes as a routine troubleshooting step. The PostgreSQL volume contains the initialized application database and seeded records.
+**Data safety rule:** Never run `docker compose down -v`, `docker volume prune`, `prisma migrate reset`, or otherwise delete/recreate database volumes as a routine troubleshooting step. The existing PostgreSQL volume may contain application data from previous development seeds.
 
 The environment is NixOS, where `docker compose` invokes an external Podman Compose provider. Output may mention `/etc/profiles/per-user/unitrix/bin/docker-compose`; that is expected in this setup and does not by itself indicate an error.
 
@@ -330,15 +332,12 @@ The initial migration was created at:
 apps/backend/prisma/migrations/20261209063723_selfpublish_init/migration.sql
 ```
 
-Seed output confirmed:
-
-```text
-SelfPublish demo data ready.
-Demo accounts: admin@selfpublish.test, author@selfpublish.test, reader@selfpublish.test
-The seed command has been executed.
-```
-
-The seed script also creates a demo PDF in `UPLOAD_DIR`, which maps to `/app/uploads` in the backend container and is backed by the `book_uploads` volume.
+The current seed script is a minimal bootstrap: on a fresh database it creates
+the passwordless `admin@selfpublish.test` administrator and standard book
+categories only. It no longer creates demo reader/author accounts, sample
+books, or uploaded PDFs. It does not remove existing users, books, or files
+from an already initialized database or uploads volume. For clean hosting
+instructions, see [HOSTING.md](./HOSTING.md).
 
 ### Prisma introspection note — inspect before changing schema
 
@@ -366,17 +365,25 @@ The successful introspection confirms PostgreSQL connectivity and that Prisma ca
 
 **Never run `prisma db pull` casually**, because it writes to the schema file. Do not run `migrate reset`. Preserve the current migration history and seeded data.
 
-## 8. Demo accounts and roles
+## 8. Bootstrap administrator and roles
 
-Seeded demo accounts:
+On a fresh database, the seed creates this initial administrator:
 
 | Role | Email |
 |---|---|
-| Administrator | `admin@selfpublish.test` |
-| Author | `author@selfpublish.test` |
-| Reader | `reader@selfpublish.test` |
+| Administrator | `admin@selfpublish.test` (passwordless demo sign-in) |
 
-The seed output confirms the emails, but the authentication mechanism and passwords/token behavior must be checked in:
+The login screen defaults to this account when no email or password is
+entered. This bootstrap access remains so the initial administrator can
+approve additional administrator applications. Keep it private/demo-only
+until production authentication is in place.
+
+The existing development database may still contain reader/author demo users
+and sample books created by an earlier version of the seed; the current seed
+does not delete them. Do not copy that database or its uploads into a clean
+hosting deployment.
+
+Authentication details are implemented in:
 - `apps/backend/src/auth/auth.controller.ts`
 - `apps/backend/src/auth/auth.module.ts`
 - the seed file `apps/backend/src/prisma/seed.mjs`
@@ -529,7 +536,7 @@ Do not spend the remaining assignment time on Prisma Studio, EPUB support, real 
 - Keep components reasonably small and reusable.
 - Keep role/session state in one coherent place.
 - Handle network errors and loading states.
-- Do not hardcode demo book records in the UI when the backend already returns seeded data.
+- Do not hardcode book records in the UI when the backend already returns data.
 - Do not claim a workflow works until it is connected to the backend and tested.
 - Preserve the existing NestJS/Prisma structure unless a small, justified change is needed.
 - If changing the Prisma schema, create a migration; do not modify the database manually as a substitute.
@@ -591,7 +598,7 @@ At the last confirmed check:
 - Frontend container: running; Vite 8.4.1 started and published port `5173`.
 - Prisma database introspection: succeeded and detected eight models.
 - Prisma Studio: intentionally not required; no need to start it.
-- Seed: previously succeeded and created the three demo accounts and a demo PDF.
+- Current seed: creates only the initial admin account and categories on a fresh database; older local databases can retain previous sample records.
 - Database volume: must be preserved.
 
 The backend startup log registered all listed API routes. The frontend page was still the integration/status page, so the actual marketplace UI remained to be built.
@@ -625,7 +632,7 @@ If the file is large, read it in sections. Do not blindly overwrite the app or s
 
 ### Immediate deliverable
 
-Build a real, responsive SelfPublish marketplace homepage and book-browsing flow using the existing React/Vite frontend and current NestJS API. Start with the actual available API response shapes and seeded records. Keep the existing Docker setup running.
+Build a real, responsive SelfPublish marketplace homepage and book-browsing flow using the existing React/Vite frontend and current NestJS API. Start with the actual available API response shapes and database records. Keep the existing Docker setup running.
 
 After the marketplace is working, proceed to authentication and the reader, author, and admin flows.
 
