@@ -1,16 +1,21 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { createReadStream } from 'node:fs';
+import { createWriteStream } from 'node:fs';
 import { execFile } from 'node:child_process';
-import { mkdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FILE_STORAGE } from '../storage/file-storage.js';
+import type { FileStorage } from '../storage/file-storage.js';
 
 type UploadedPdf = {
   buffer: Buffer;
@@ -22,11 +27,34 @@ const execFileAsync = promisify(execFile);
 
 @Injectable()
 export class BooksService {
-  private readonly uploadDir = path.resolve(
-    process.env.UPLOAD_DIR || 'uploads',
-  );
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+  ) {}
 
-  constructor(private readonly prisma: PrismaService) {}
+  private async deleteStoredFiles(keys: string[]) {
+    const results = await Promise.allSettled(
+      keys.map((key) => this.storage.delete(key)),
+    );
+    const errors = results.flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : [],
+    );
+    if (errors.length)
+      throw new AggregateError(errors, 'Failed to delete stored files');
+  }
+
+  private async rollbackStoredFiles(
+    keys: string[],
+    cause: unknown,
+    message: string,
+  ): Promise<never> {
+    try {
+      await this.deleteStoredFiles(keys);
+    } catch (cleanupError) {
+      throw new AggregateError([cause, cleanupError], message);
+    }
+    throw cause;
+  }
 
   private async requireUser(userId?: string) {
     if (!userId) throw new ForbiddenException('Select a demo account first');
@@ -154,31 +182,43 @@ export class BooksService {
     let coverFilename = book.coverUrl;
     if (!coverFilename) {
       coverFilename = `${book.filePath}.first-page.png`;
-      const coverPath = path.join(this.uploadDir, coverFilename);
-      if (!(await stat(coverPath).catch(() => null))) {
-        const sourcePath = path.join(this.uploadDir, book.filePath);
-        await execFileAsync('pdftoppm', [
-          '-f',
-          '1',
-          '-l',
-          '1',
-          '-singlefile',
-          '-png',
-          '-r',
-          '120',
-          sourcePath,
-          coverPath.slice(0, -4),
-        ]);
+      if (!(await this.storage.exists(coverFilename))) {
+        const tempDirectory = await mkdtemp(
+          path.join(tmpdir(), 'selfpublish-cover-'),
+        );
+        try {
+          const source = await this.storage.get(book.filePath);
+          if (!source) throw new NotFoundException('The ebook file is missing');
+          const sourcePath = path.join(tempDirectory, 'source.pdf');
+          const outputPrefix = path.join(tempDirectory, 'first-page');
+          await pipeline(source.stream, createWriteStream(sourcePath));
+          await execFileAsync('pdftoppm', [
+            '-f',
+            '1',
+            '-l',
+            '1',
+            '-singlefile',
+            '-png',
+            '-r',
+            '120',
+            sourcePath,
+            outputPrefix,
+          ]);
+          await this.storage.put(
+            coverFilename,
+            await readFile(`${outputPrefix}.png`),
+          );
+        } finally {
+          await rm(tempDirectory, { recursive: true, force: true });
+        }
       }
       await this.prisma.book.update({
         where: { id: book.id },
         data: { coverUrl: coverFilename },
       });
     }
-    const coverPath = path.join(this.uploadDir, coverFilename);
-    const fileStats = await stat(coverPath).catch(() => null);
-    if (!fileStats?.isFile())
-      throw new NotFoundException('Cover image not found');
+    const coverFile = await this.storage.get(coverFilename);
+    if (!coverFile) throw new NotFoundException('Cover image not found');
     const extension = path.extname(coverFilename).toLowerCase();
     const mimeType =
       extension === '.png'
@@ -187,8 +227,8 @@ export class BooksService {
           ? 'image/webp'
           : 'image/jpeg';
     return {
-      stream: createReadStream(coverPath),
-      size: fileStats.size,
+      stream: coverFile.stream,
+      size: coverFile.size,
       mimeType,
     };
   }
@@ -256,16 +296,15 @@ export class BooksService {
       categoryId = category.id;
     }
 
-    await mkdir(this.uploadDir, { recursive: true });
     const storedFilename = `${randomUUID()}.pdf`;
-    await writeFile(path.join(this.uploadDir, storedFilename), file.buffer);
     const coverFilename = cover
       ? `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}`
       : null;
-    if (cover && coverFilename)
-      await writeFile(path.join(this.uploadDir, coverFilename), cover.buffer);
 
     try {
+      await this.storage.put(storedFilename, file.buffer);
+      if (cover && coverFilename)
+        await this.storage.put(coverFilename, cover.buffer);
       return await this.prisma.book.create({
         data: {
           title,
@@ -283,14 +322,11 @@ export class BooksService {
         include: { category: true },
       });
     } catch (error) {
-      await unlink(path.join(this.uploadDir, storedFilename)).catch(
-        () => undefined,
+      return this.rollbackStoredFiles(
+        [storedFilename, ...(coverFilename ? [coverFilename] : [])],
+        error,
+        'Book creation failed and uploaded files could not be removed',
       );
-      if (coverFilename)
-        await unlink(path.join(this.uploadDir, coverFilename)).catch(
-          () => undefined,
-        );
-      throw error;
     }
   }
 
@@ -354,17 +390,22 @@ export class BooksService {
       where: { id: bookId, authorId: user.id },
     });
     if (!book) throw new NotFoundException('Book not found');
-    await mkdir(this.uploadDir, { recursive: true });
     const filename = `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}`;
-    await writeFile(path.join(this.uploadDir, filename), cover.buffer);
-    await this.prisma.book.update({
-      where: { id: book.id },
-      data: { coverUrl: filename },
-    });
-    if (book.coverUrl && !book.coverUrl.endsWith('.pdf.first-page.png'))
-      await unlink(path.join(this.uploadDir, book.coverUrl)).catch(
-        () => undefined,
+    await this.storage.put(filename, cover.buffer);
+    try {
+      await this.prisma.book.update({
+        where: { id: book.id },
+        data: { coverUrl: filename },
+      });
+    } catch (error) {
+      return this.rollbackStoredFiles(
+        [filename],
+        error,
+        'Cover update failed and the uploaded cover could not be removed',
       );
+    }
+    if (book.coverUrl && !book.coverUrl.endsWith('.pdf.first-page.png'))
+      await this.storage.delete(book.coverUrl);
     return { coverUrl: filename };
   }
 
@@ -381,13 +422,10 @@ export class BooksService {
       await tx.orderItem.deleteMany({ where: { bookId: book.id } });
       await tx.book.delete({ where: { id: book.id } });
     });
-    await unlink(path.join(this.uploadDir, book.filePath)).catch(
-      () => undefined,
-    );
-    if (book.coverUrl)
-      await unlink(path.join(this.uploadDir, book.coverUrl)).catch(
-        () => undefined,
-      );
+    await this.deleteStoredFiles([
+      book.filePath,
+      ...(book.coverUrl ? [book.coverUrl] : []),
+    ]);
     return { success: true };
   }
 
@@ -609,34 +647,31 @@ export class BooksService {
 
   async getReadableFile(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
+    let book: NonNullable<
+      Awaited<ReturnType<PrismaService['book']['findUnique']>>
+    >;
     if (user.role === 'ADMIN') {
-      const book = await this.prisma.book.findUnique({ where: { id: bookId } });
-      if (!book) throw new NotFoundException('Book not found');
-      const absolutePath = path.join(this.uploadDir, book.filePath);
-      const fileStats = await stat(absolutePath).catch(() => null);
-      if (!fileStats?.isFile())
-        throw new NotFoundException('The ebook file is missing');
-      return {
-        stream: createReadStream(absolutePath),
-        size: fileStats.size,
-        book,
-      };
+      const adminBook = await this.prisma.book.findUnique({
+        where: { id: bookId },
+      });
+      if (!adminBook) throw new NotFoundException('Book not found');
+      book = adminBook;
+    } else {
+      if (user.role !== 'READER' && user.role !== 'AUTHOR')
+        throw new ForbiddenException('Reader or author account required');
+      const item = await this.prisma.libraryItem.findUnique({
+        where: { userId_bookId: { userId: user.id, bookId } },
+        include: { book: true },
+      });
+      if (!item)
+        throw new ForbiddenException('Purchase this book to read it');
+      book = item.book;
     }
-    if (user.role !== 'READER' && user.role !== 'AUTHOR')
-      throw new ForbiddenException('Reader or author account required');
-    const item = await this.prisma.libraryItem.findUnique({
-      where: { userId_bookId: { userId: user.id, bookId } },
-      include: { book: true },
-    });
-    if (!item) throw new ForbiddenException('Purchase this book to read it');
-    const absolutePath = path.join(this.uploadDir, item.book.filePath);
-    const fileStats = await stat(absolutePath).catch(() => null);
-    if (!fileStats?.isFile())
-      throw new NotFoundException('The ebook file is missing');
+    const file = await this.storage.get(book.filePath);
+    if (!file) throw new NotFoundException('The ebook file is missing');
     return {
-      stream: createReadStream(absolutePath),
-      size: fileStats.size,
-      book: item.book,
+      ...file,
+      book,
     };
   }
 

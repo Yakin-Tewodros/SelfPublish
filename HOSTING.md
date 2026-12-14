@@ -17,7 +17,7 @@ PostgreSQL and Prisma:
 | API prefix | NestJS routes | `http://localhost:3000/api` |
 | Health check | `GET /api/health` | `http://localhost:3000/api/health` |
 | Database | PostgreSQL 17 | `localhost:5432` in Compose |
-| Uploaded books and covers | Files on disk | `/app/uploads` in Compose |
+| Uploaded books and covers | Local files by default; optional Cloudflare R2 | `/app/uploads` in Compose |
 
 The app supports public book browsing, accounts and role-aware screens for
 readers, authors, and administrators, PDF uploads, online PDF reading,
@@ -96,10 +96,9 @@ demo. A tunnel does not make the application production-ready.
   URL before building/starting the frontend. The checked-in Compose frontend
   service does not currently pass `VITE_API_URL` through, so use a Compose
   override or configure the frontend service explicitly.
-- The backend currently allows browser CORS only from
-  `http://localhost:5173`. A frontend tunnel or custom domain will need the
-  backend CORS origin changed to the exact frontend origin, or the frontend
-  and API must be served from one origin through a reverse proxy.
+- The backend CORS origin is configured with `FRONTEND_URL`, defaulting to
+  `http://localhost:5173`. Set it to the tunnel's exact frontend origin, or
+  serve the frontend and API from one origin through a reverse proxy.
 - If using Chapa, its callback and return URLs must be publicly reachable
   HTTPS URLs. Configure those URLs to point to the tunneled backend API
   endpoints. Temporary tunnel URLs can change.
@@ -118,7 +117,8 @@ development environment, but it should **not** be published unchanged:
 - Source directories are bind-mounted into containers.
 - The database port is published on the host.
 - Development dependency volumes are included.
-- The backend's allowed CORS origin is hard-coded to localhost.
+- The backend CORS origin must be set to the frontend's exact public origin
+  using `FRONTEND_URL`.
 
 For production, create a separate production Compose configuration and
 production images. A typical layout is:
@@ -142,7 +142,7 @@ Production Compose should:
 3. Keep PostgreSQL and the backend off public host ports. Only the reverse
    proxy should accept public traffic.
 4. Persist PostgreSQL data and `/app/uploads` using named volumes or durable
-   host storage.
+   host storage when using local uploads, or configure R2.
 5. Use secrets managed by the host or deployment platform instead of
    committing an `.env` file.
 6. Configure a real frontend origin for CORS when frontend and API are on
@@ -159,18 +159,62 @@ A container platform or application PaaS can host the frontend and backend
 separately, with a managed PostgreSQL database:
 
 - Backend: deploy a production Node.js 24 service or a production backend
-  image. Set `PORT`, `DATABASE_URL`, `UPLOAD_DIR`, and any payment variables.
+  image. Set `PORT`, `DATABASE_URL`, `FRONTEND_URL`, and any payment
+  variables.
 - Frontend: deploy the built `apps/frontend/dist` directory as static assets,
   with `VITE_API_URL` set at build time.
 - Database: use PostgreSQL 17-compatible managed PostgreSQL and run Prisma
   migrations during release.
-- Upload storage: use a persistent disk attached to the backend or change
-  the application to use durable object storage. An ephemeral container
-  filesystem will lose uploaded books when instances are replaced.
+- Upload storage: attach persistent storage and leave R2 variables unset to
+  use local files, or configure Cloudflare R2 as described below. An
+  ephemeral container filesystem loses local uploads when instances are
+  replaced.
 
 Check the provider's rules for persistent disks, request size, timeouts,
 health checks, and outbound HTTPS. The backend streams PDFs, so it must run
-somewhere that supports Node.js HTTP streaming and durable access to files.
+somewhere that supports Node.js HTTP streaming. R2 avoids depending on a
+persistent local disk for book and cover files.
+
+For the planned presentation deployment, Cloudflare Pages can serve the
+frontend, Render can run the NestJS API, Neon can provide PostgreSQL, and R2
+can store uploaded files. Set `VITE_API_URL` and `SITE_URL` when building the
+Pages site; configure the Render service with the database URL,
+`FRONTEND_URL`, and R2 credentials. Keep the bucket private.
+
+### Cloudflare R2 object storage
+
+The backend uses local `UPLOAD_DIR` storage by default. To use R2, create a
+bucket in the Cloudflare dashboard under **R2 Object Storage**. Create an
+R2 API token with **Object Read & Write** permissions scoped to that bucket.
+Use the token's access key ID and secret access key, and the account ID shown
+in the R2 dashboard.
+
+Configure these variables on the backend service only (for example, in
+Render's service environment settings):
+
+| Variable | Value |
+|---|---|
+| `R2_ACCOUNT_ID` | Cloudflare account ID |
+| `R2_ACCESS_KEY_ID` | Access key ID from the R2 API token |
+| `R2_SECRET_ACCESS_KEY` | Secret access key from the R2 API token |
+| `R2_BUCKET_NAME` | Exact bucket name |
+| `R2_ENDPOINT` | Optional S3 endpoint; defaults to `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` |
+
+Set all four required R2 credentials to enable R2. Leave them all blank for
+local development. A partial R2 configuration fails backend startup rather
+than silently writing new files to local disk. `R2_ENDPOINT` is optional;
+set it only when using a non-default S3-compatible endpoint.
+
+Keep the bucket private. The application stores object keys in the existing
+`filePath` and `coverUrl` database fields and serves cover images through its
+existing `/api/books/:id/cover` endpoint; the API streams purchased PDFs
+through `/api/library/:bookId/read`. A public bucket URL is not needed, so do
+not set `R2_PUBLIC_URL` or expose these objects directly. Keep all R2
+credentials on the backend; never add them to frontend/Vite configuration.
+
+Existing local uploads are not copied to R2 automatically. If switching a
+database that already references local files to R2, migrate those objects
+with a separate one-time process or use a clean database for the demo.
 
 ### 5. Static frontend plus separately hosted API
 
@@ -195,8 +239,8 @@ must be reachable from the build environment.
 `VITE_API_URL` is embedded into the frontend at build time; changing a runtime
 environment variable on a static host does not change an already-built
 bundle. If the frontend and API have different origins, update the backend
-CORS allow-list to include the exact HTTPS frontend origin. The current
-backend configuration only allows `http://localhost:5173`.
+CORS allow-list to include the exact HTTPS frontend origin by setting
+`FRONTEND_URL` on the backend. It defaults to `http://localhost:5173`.
 
 The app uses normal paths such as `https://books.example.com/browse` and
 `https://books.example.com/books/<book-id>`. Configure the static host to
@@ -230,8 +274,8 @@ generate a cover from the first PDF page).
 At a high level:
 
 1. Install workspace dependencies with `pnpm install --frozen-lockfile`.
-2. Provide a production `DATABASE_URL` and a writable, persistent
-   `UPLOAD_DIR`.
+2. Provide a production `DATABASE_URL` and either a writable, persistent
+   `UPLOAD_DIR` for local storage or all required R2 variables.
 3. Generate the Prisma client and apply committed migrations:
 
    ```bash
@@ -257,19 +301,19 @@ systemd, and restarted automatically after host reboots. Do not use
 
 Kubernetes and similar orchestrators are possible, but no manifests or
 Helm chart are included. Provide separate frontend and backend workloads, a
-private database endpoint, persistent upload storage, ingress/TLS, health
-probes, secrets, and a one-shot release job for Prisma migrations. Configure
-upload persistence across backend pod replacements or use object storage.
+private database endpoint, persistent upload storage or R2, ingress/TLS,
+health probes, secrets, and a one-shot release job for Prisma migrations.
+Configure local upload persistence across backend pod replacements when not
+using object storage.
 
 ### Unsupported without additional services or code
 
 - **Basic shared hosting:** usually cannot run the NestJS Node service,
   PostgreSQL, or persistent upload storage. It can host only the static
   frontend if the API is hosted elsewhere.
-- **Pure serverless/ephemeral functions:** not suitable as-is because the
-  backend expects writable persistent local storage for uploaded PDFs and
-  streams those files. It would need durable object storage and compatible
-  request/streaming limits.
+- **Pure serverless functions:** not suitable without checking that the
+  platform supports the backend's Node.js streaming and upload limits. R2
+  can provide durable file storage instead of a persistent local disk.
 - **Frontend-only hosting:** provides no API, database, authentication,
   uploads, or checkout; deploy a backend and database as well.
 
@@ -288,10 +332,15 @@ production secret values into source control.
 | `FRONTEND_PORT` | Compose | Host-published frontend port |
 | `DATABASE_URL` | Backend/Prisma | PostgreSQL connection string; Compose constructs it using the `database` service name |
 | `PORT` | Backend | HTTP listen port; defaults to `3000` |
-| `UPLOAD_DIR` | Backend/seed | Directory for PDFs and cover images; it must be writable and durable |
+| `UPLOAD_DIR` | Backend/seed | Local directory for PDFs and covers; writable and durable when R2 is not configured |
+| `R2_ACCOUNT_ID` | Backend | Cloudflare account ID; required to enable R2 |
+| `R2_ACCESS_KEY_ID` | Backend | R2 S3-compatible API token access key |
+| `R2_SECRET_ACCESS_KEY` | Backend | R2 S3-compatible API token secret |
+| `R2_BUCKET_NAME` | Backend | R2 bucket name; required to enable R2 |
+| `R2_ENDPOINT` | Backend | Optional S3-compatible endpoint; defaults to the Cloudflare R2 account endpoint |
 | `VITE_API_URL` | Frontend build | Full API base URL, including `/api`; frontend runtime default is `http://localhost:3000/api`, but sitemap generation requires it explicitly |
 | `SITE_URL` | Frontend build | Public site origin without a path; required to generate canonical sitemap and robots URLs |
-| `FRONTEND_URL` | Payment return | Public frontend URL used after Chapa returns |
+| `FRONTEND_URL` | Backend | Public frontend origin used for CORS and after Chapa returns |
 | `PUBLIC_BACKEND_URL` | Payment callbacks | Public backend base URL used to construct default callback and return URLs |
 | `CHAPA_CALLBACK_URL` | Payment service | Public HTTPS callback URL |
 | `CHAPA_RETURN_URL` | Payment service | Public HTTPS return URL |
@@ -310,13 +359,17 @@ configuration.
 
 ## Database, uploads, and releases
 
-The database and uploaded files are separate persistent data stores. Back
-up both together:
+The database and uploaded files are separate data stores. Back up both
+together:
 
 - PostgreSQL contains users, books, file names, orders, library items,
   reading progress, sessions, and payment attempts.
-- `UPLOAD_DIR` contains the uploaded PDF and image bytes referenced by those
-  database records.
+- With local storage, `UPLOAD_DIR` contains the uploaded PDF and image bytes
+  referenced by those database records.
+- With R2 storage, the bucket contains those objects. The repository backup
+  scripts archive local Compose uploads only; they do not back up or restore
+  R2 objects. Arrange a separate R2 export/backup if the bucket must be
+  recoverable.
 
 If a database is restored without its matching uploads, book records may
 refer to missing files. If uploads are restored without the database, files
@@ -360,11 +413,11 @@ Use `/api/health` for an HTTP health check. It returns JSON with `status:
 check; ensure PostgreSQL is available separately through orchestration
 health checks and deployment monitoring.
 
-The backend CORS policy in `apps/backend/src/main.ts` currently allows only
-`http://localhost:5173`. For cross-origin production hosting, make this
-configurable and allow only the production frontend origin(s); do not use a
-wildcard with credentials. Same-origin reverse-proxy deployments generally
-avoid browser CORS because the browser sees one origin.
+The backend CORS policy uses `FRONTEND_URL` and defaults to
+`http://localhost:5173`. For cross-origin production hosting, set it to the
+exact frontend origin; do not use a wildcard with credentials. Same-origin
+reverse-proxy deployments generally avoid browser CORS because the browser
+sees one origin.
 
 ## Production-readiness checklist
 
@@ -376,7 +429,7 @@ marketplace. Before accepting real users or data:
 - Configure and verify HTTPS for all public traffic.
 - Do not expose PostgreSQL, Prisma Studio, or internal backend ports to the
   public internet.
-- Change the hard-coded CORS origin for the deployment.
+- Set `FRONTEND_URL` to the exact public frontend origin for CORS.
 - Review authentication and authorization before public use. The current
   middleware accepts `x-user-id` for seeded `@selfpublish.test` accounts;
   demo identities and this development authorization behavior must not be
