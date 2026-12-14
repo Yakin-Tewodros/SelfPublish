@@ -13,8 +13,19 @@ import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
 import { currentRoute, navigate } from './utils/navigation';
 import './App.css';
 
-const savedUser = localStorage.getItem('selfpublish-user');
-const initialUser: User | null = savedUser ? JSON.parse(savedUser) : null;
+function loadSavedUser(): User | null {
+  const savedUser = localStorage.getItem('selfpublish-user');
+  if (!savedUser) return null;
+  try {
+    return JSON.parse(savedUser) as User;
+  } catch {
+    localStorage.removeItem('selfpublish-user');
+    localStorage.removeItem('selfpublish-token');
+    return null;
+  }
+}
+
+const initialUser = loadSavedUser();
 
 function App() {
   const [user, setUser] = useState<User | null>(initialUser);
@@ -68,7 +79,7 @@ function App() {
   }, [user]);
   useEffect(() => {
     const sessionRequest = localStorage.getItem('selfpublish-token')
-      ? api.get<User>('/auth/me')
+      ? api.get<User>('/auth/me').catch(() => null)
       : Promise.resolve(null);
     Promise.all([
       api.get<Book[]>('/books'),
@@ -86,7 +97,17 @@ function App() {
           setBooks(bookResponse.data);
           setPopularBooks(popularResponse.data);
           setCategories(categoryResponse.data);
-          if (sessionResponse) setUser(sessionResponse.data);
+          if (sessionResponse) {
+            setUser(sessionResponse.data);
+            localStorage.setItem(
+              'selfpublish-user',
+              JSON.stringify(sessionResponse.data),
+            );
+          } else {
+            setUser(null);
+            localStorage.removeItem('selfpublish-user');
+            localStorage.removeItem('selfpublish-token');
+          }
         },
       )
       .catch((e) =>
