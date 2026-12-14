@@ -1,11 +1,74 @@
 import type { View } from '../types';
 
+const adminSections = new Set(['queue', 'users', 'orders']);
+
+export function routePath(view: View, id?: string): string {
+  switch (view) {
+    case 'home':
+      return '/';
+    case 'browse':
+    case 'login':
+    case 'signup':
+    case 'library':
+    case 'author':
+    case 'upload':
+    case 'contact':
+      return `/${view}`;
+    case 'detail':
+      return id ? `/books/${encodeURIComponent(id)}` : '/books';
+    case 'read':
+      return id ? `/read/${encodeURIComponent(id)}` : '/read';
+    case 'admin':
+      return id && adminSections.has(id) ? `/admin/${id}` : '/admin';
+    case 'tos':
+      return '/terms';
+    case 'notFound':
+      return '/404';
+  }
+}
+
 export function navigate(view: View, id?: string) {
-  window.location.hash = id ? `#/${view}/${id}` : `#/${view}`;
+  window.history.pushState(null, '', routePath(view, id));
+  window.dispatchEvent(new PopStateEvent('popstate'));
+  window.scrollTo(0, 0);
 }
 
 export function currentRoute(): { view: View; id?: string } {
-  const [path] = window.location.hash.replace('#/', '').split('?');
-  const [view, id] = path.split('/');
-  return { view: (view || 'home') as View, id };
+  const segments = window.location.pathname
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return '';
+      }
+    });
+  const [first, second, ...rest] = segments;
+  if (!first) return { view: 'home' };
+  if (rest.length) return { view: 'notFound' };
+
+  switch (first) {
+    case 'browse':
+    case 'login':
+    case 'signup':
+    case 'library':
+    case 'author':
+    case 'upload':
+    case 'contact':
+      return second ? { view: 'notFound' } : { view: first };
+    case 'books':
+      return second ? { view: 'detail', id: second } : { view: 'notFound' };
+    case 'read':
+      return second ? { view: 'read', id: second } : { view: 'notFound' };
+    case 'admin':
+      if (!second) return { view: 'admin' };
+      return adminSections.has(second)
+        ? { view: 'admin', id: second }
+        : { view: 'notFound' };
+    case 'terms':
+      return second ? { view: 'notFound' } : { view: 'tos' };
+    default:
+      return { view: 'notFound' };
+  }
 }

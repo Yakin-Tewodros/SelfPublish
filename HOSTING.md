@@ -179,14 +179,18 @@ hosting provider or CDN:
 
 ```bash
 pnpm install --frozen-lockfile
+SITE_URL=https://books.example.com \
+VITE_API_URL=https://api.example.com/api \
 pnpm --filter frontend build
 ```
 
-Publish `apps/frontend/dist`. Set the API URL **before** the build:
-
-```bash
-VITE_API_URL=https://api.example.com/api pnpm --filter frontend build
-```
+Publish `apps/frontend/dist`. Both variables are required when building:
+`SITE_URL` is the public site origin without a path, and `VITE_API_URL` is
+the public API base URL including `/api`. The build calls `GET
+${VITE_API_URL}/books` and generates `dist/sitemap.xml` with the homepage
+and approved public book pages. It also generates `dist/robots.txt` from
+`apps/frontend/public/robots.txt` and adds the sitemap URL. The public API
+must be reachable from the build environment.
 
 `VITE_API_URL` is embedded into the frontend at build time; changing a runtime
 environment variable on a static host does not change an already-built
@@ -194,9 +198,28 @@ bundle. If the frontend and API have different origins, update the backend
 CORS allow-list to include the exact HTTPS frontend origin. The current
 backend configuration only allows `http://localhost:5173`.
 
-The app uses hash-based routes, for example `https://app.example.com/#/browse`.
-Ensure the host serves `index.html` for the root path. Hash fragments are
-handled in the browser and are not sent to the server.
+The app uses normal paths such as `https://books.example.com/browse` and
+`https://books.example.com/books/<book-id>`. Configure the static host to
+serve `index.html` as a fallback for frontend paths that do not match a
+static file. For example, an Nginx frontend location can use
+`try_files $uri $uri/ /index.html;`; if `/api` shares the origin, proxy that
+prefix to NestJS before applying the frontend fallback. Vite's development
+server already provides this fallback.
+
+The sitemap reflects approved books at build time. Regenerate and redeploy
+it after books are approved or removed:
+
+```bash
+SITE_URL=https://books.example.com \
+VITE_API_URL=https://api.example.com/api \
+pnpm --filter frontend sitemap
+```
+
+The app is client-rendered rather than server-rendered. Google can render
+JavaScript, but discovery and indexing may take time; verify the deployed
+`/robots.txt` and `/sitemap.xml` and submit the sitemap in Google Search
+Console. The sitemap and crawlable book-title links help discovery but do
+not guarantee rankings or indexing.
 
 ### 6. Native Node.js VPS deployment
 
@@ -266,7 +289,8 @@ production secret values into source control.
 | `DATABASE_URL` | Backend/Prisma | PostgreSQL connection string; Compose constructs it using the `database` service name |
 | `PORT` | Backend | HTTP listen port; defaults to `3000` |
 | `UPLOAD_DIR` | Backend/seed | Directory for PDFs and cover images; it must be writable and durable |
-| `VITE_API_URL` | Frontend build | Full API base URL, including `/api`; defaults to `http://localhost:3000/api` |
+| `VITE_API_URL` | Frontend build | Full API base URL, including `/api`; frontend runtime default is `http://localhost:3000/api`, but sitemap generation requires it explicitly |
+| `SITE_URL` | Frontend build | Public site origin without a path; required to generate canonical sitemap and robots URLs |
 | `FRONTEND_URL` | Payment return | Public frontend URL used after Chapa returns |
 | `PUBLIC_BACKEND_URL` | Payment callbacks | Public backend base URL used to construct default callback and return URLs |
 | `CHAPA_CALLBACK_URL` | Payment service | Public HTTPS callback URL |

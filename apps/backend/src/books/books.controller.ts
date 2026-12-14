@@ -153,7 +153,7 @@ export class BooksController {
   ) {
     await this.books.completeChapaPayment(reference || ref, merchantReference);
     return {
-      url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/#/library?payment=success`,
+      url: `${process.env.FRONTEND_URL || 'http://localhost:5173'}/library?payment=success`,
       statusCode: 302,
     };
   }

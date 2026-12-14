@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /author
+Disallow: /library
+Disallow: /login
+Disallow: /read
+Disallow: /signup
+Disallow: /upload

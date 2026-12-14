@@ -50,4 +50,5 @@ export type View =
   | 'admin'
   | 'read'
   | 'contact'
-  | 'tos';
+  | 'tos'
+  | 'notFound';

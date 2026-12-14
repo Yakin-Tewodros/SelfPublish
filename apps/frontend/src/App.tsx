@@ -10,7 +10,8 @@ import { AuthorStudio } from './pages/AuthorStudio';
 import { Browse, Home } from './pages/Catalog';
 import { BookDetail } from './pages/BookDetail';
 import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
-import { currentRoute, navigate } from './utils/navigation';
+import { currentRoute, navigate, routePath } from './utils/navigation';
+import { setPageMetadata } from './utils/seo';
 import './App.css';
 
 function loadSavedUser(): User | null {
@@ -40,13 +41,91 @@ function App() {
   const [topbarHidden, setTopbarHidden] = useState(false);
 
   useEffect(() => {
-    const onHash = () => {
+    const onPopState = () => {
       setError('');
       setRoute(currentRoute());
     };
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
+  useEffect(() => {
+    const routeView = route.view;
+    const routeId = route.id;
+    const metadata: Record<
+      typeof routeView,
+      { title: string; description: string }
+    > = {
+      home: {
+        title: 'SelfPublish — Independent books, read online',
+        description:
+          'Discover books from independent authors and read them online with SelfPublish.',
+      },
+      browse: {
+        title: 'Browse books | SelfPublish',
+        description:
+          'Browse and discover books from independent authors on SelfPublish.',
+      },
+      detail: {
+        title: 'Book details | SelfPublish',
+        description:
+          'Discover this independently published book and read it online.',
+      },
+      login: {
+        title: 'Sign in | SelfPublish',
+        description: 'Sign in to your SelfPublish account.',
+      },
+      signup: {
+        title: 'Create an account | SelfPublish',
+        description: 'Join SelfPublish as a reader or independent author.',
+      },
+      library: {
+        title: 'My library | SelfPublish',
+        description: 'Read your purchased books online in your library.',
+      },
+      author: {
+        title: 'Author studio | SelfPublish',
+        description: 'Manage your books and publishing submissions.',
+      },
+      upload: {
+        title: 'Submit a book | SelfPublish',
+        description: 'Submit a PDF book for review on SelfPublish.',
+      },
+      admin: {
+        title: 'Administration | SelfPublish',
+        description: 'Manage the SelfPublish marketplace.',
+      },
+      read: {
+        title: 'Online reader | SelfPublish',
+        description: 'Read a book online on SelfPublish.',
+      },
+      contact: {
+        title: 'Contact | SelfPublish',
+        description: 'Contact the SelfPublish team.',
+      },
+      tos: {
+        title: 'Terms of service | SelfPublish',
+        description: 'Read the SelfPublish terms of service.',
+      },
+      notFound: {
+        title: 'Page not found | SelfPublish',
+        description: 'The requested SelfPublish page could not be found.',
+      },
+    };
+    const page = metadata[routeView];
+    setPageMetadata(page.title, page.description);
+    let canonical = document.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
+    );
+    if (!canonical) {
+      canonical = document.createElement('link');
+      canonical.rel = 'canonical';
+      document.head.append(canonical);
+    }
+    canonical.href = new URL(
+      routePath(routeView, routeId),
+      window.location.origin,
+    ).toString();
+  }, [route.view, route.id]);
   useEffect(() => {
     if (!user || (user.role !== 'READER' && user.role !== 'AUTHOR')) return;
     api
@@ -260,6 +339,13 @@ function App() {
             Authors retain ownership of their work. Readers receive access to
             purchased books for online reading through their account.
           </p>
+        </InfoPage>
+      ) : route.view === 'notFound' ? (
+        <InfoPage title="Page not found" eyebrow="404">
+          <p>We couldn’t find the page you were looking for.</p>
+          <button className="button dark" onClick={() => navigate('home')}>
+            Return home
+          </button>
         </InfoPage>
       ) : (
         <Home

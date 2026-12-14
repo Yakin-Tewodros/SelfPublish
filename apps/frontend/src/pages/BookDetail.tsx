@@ -5,6 +5,7 @@ import { BookCover } from '../components/BookCover';
 import { Empty } from '../components/Content';
 import type { Book, LibraryItem, Review, User } from '../types';
 import { navigate } from '../utils/navigation';
+import { setPageMetadata } from '../utils/seo';
 import { money } from '../utils/format';
 
 export function BookDetail({
@@ -49,6 +50,13 @@ export function BookDetail({
       })
       .catch((e) => onError(errorMessage(e, 'Book not found.')));
   }, [bookId, user?.id, user?.role, onError]);
+  useEffect(() => {
+    if (!book || book.id !== bookId) return;
+    setPageMetadata(
+      `${book.title} by ${book.author.name} | SelfPublish`,
+      book.description.slice(0, 160),
+    );
+  }, [book, bookId]);
   async function purchase() {
     if (!user) {
       navigate('login');

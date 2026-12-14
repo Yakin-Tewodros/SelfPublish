@@ -2,7 +2,7 @@ import type { MouseEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import { BookCover } from './BookCover';
 import type { Book, User } from '../types';
-import { navigate } from '../utils/navigation';
+import { navigate, routePath } from '../utils/navigation';
 import { averageRating, money } from '../utils/format';
 
 export function BookCard({
@@ -69,7 +69,26 @@ export function BookCard({
         <p className="category">
           {book.category?.name || 'Independent'} · {book.author.name}
         </p>
-        <h3>{book.title}</h3>
+        <h3>
+          <a
+            href={routePath('detail', book.id)}
+            onClick={(event) => {
+              event.stopPropagation();
+              if (
+                event.button === 0 &&
+                !event.metaKey &&
+                !event.ctrlKey &&
+                !event.shiftKey &&
+                !event.altKey
+              ) {
+                event.preventDefault();
+                navigate('detail', book.id);
+              }
+            }}
+          >
+            {book.title}
+          </a>
+        </h3>
         <p className="book-rating">
           {rating
             ? `★ ${rating.toFixed(1)} · ${book.reviews?.length || 0}`
