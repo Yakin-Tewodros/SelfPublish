@@ -10,7 +10,7 @@ describe('LocalFileStorage', () => {
     const contents = Buffer.from('local file storage');
 
     try {
-      await storage.put('books/example.pdf', contents);
+      await storage.put('books/example.pdf', contents, 'book-1');
 
       expect(await storage.exists('books/example.pdf')).toBe(true);
       const storedFile = await storage.get('books/example.pdf');

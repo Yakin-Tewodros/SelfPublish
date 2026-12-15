@@ -84,7 +84,7 @@ export class BooksController {
         { name: 'file', maxCount: 1 },
         { name: 'cover', maxCount: 1 },
       ],
-      { limits: { fileSize: 40 * 1024 * 1024 } },
+      { limits: { fileSize: 5 * 1024 * 1024 } },
     ),
   )
   uploadBook(

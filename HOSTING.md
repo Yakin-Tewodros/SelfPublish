@@ -17,7 +17,7 @@ PostgreSQL and Prisma:
 | API prefix | NestJS routes | `http://localhost:3000/api` |
 | Health check | `GET /api/health` | `http://localhost:3000/api/health` |
 | Database | PostgreSQL 17 | `localhost:5432` in Compose |
-| Uploaded books and covers | Local files by default; optional Cloudflare R2 | `/app/uploads` in Compose |
+| Uploaded books and covers | Local files by default; PostgreSQL or optional Cloudflare R2 | `/app/uploads` in Compose |
 
 The app supports public book browsing, accounts and role-aware screens for
 readers, authors, and administrators, PDF uploads, online PDF reading,
@@ -148,7 +148,8 @@ Production Compose should:
 6. Configure a real frontend origin for CORS when frontend and API are on
    different origins.
 7. Terminate TLS at the reverse proxy and forward the original host/protocol
-   headers. Allow request bodies large enough for the 40 MB PDF upload limit.
+   headers. Allow request bodies large enough for a 5 MB PDF and an optional
+   cover image.
 
 Do not use `docker compose down -v` to update or troubleshoot a deployment.
 It removes named volumes, including PostgreSQL data and uploaded books.
@@ -160,15 +161,16 @@ separately, with a managed PostgreSQL database:
 
 - Backend: deploy a production Node.js 24 service or a production backend
   image. Set `PORT`, `DATABASE_URL`, `FRONTEND_URL`, and any payment
-  variables.
+  variables. Set `FILE_STORAGE_BACKEND=postgres` to store uploads in the
+  hosted database.
 - Frontend: deploy the built `apps/frontend/dist` directory as static assets,
   with `VITE_API_URL` set at build time.
 - Database: use PostgreSQL 17-compatible managed PostgreSQL and run Prisma
   migrations during release.
-- Upload storage: attach persistent storage and leave R2 variables unset to
-  use local files, or configure Cloudflare R2 as described below. An
-  ephemeral container filesystem loses local uploads when instances are
-  replaced.
+- Upload storage: production defaults to PostgreSQL storage, so a persistent
+  backend disk and R2 credentials are not required. Set
+  `FILE_STORAGE_BACKEND=local` to use `UPLOAD_DIR`, or
+  `FILE_STORAGE_BACKEND=r2` to use Cloudflare R2.
 
 Check the provider's rules for persistent disks, request size, timeouts,
 health checks, and outbound HTTPS. The backend streams PDFs, so it must run
@@ -176,15 +178,23 @@ somewhere that supports Node.js HTTP streaming. R2 avoids depending on a
 persistent local disk for book and cover files.
 
 For the planned presentation deployment, Cloudflare Pages can serve the
-frontend, Render can run the NestJS API, Neon can provide PostgreSQL, and R2
-can store uploaded files. Set `VITE_API_URL` and `SITE_URL` when building the
-Pages site; configure the Render service with the database URL,
-`FRONTEND_URL`, and R2 credentials. Keep the bucket private.
+frontend, Render can run the NestJS API, and Neon can provide PostgreSQL.
+Set `VITE_API_URL` and `SITE_URL` when building the Pages site; configure
+Render with `DATABASE_URL`, `FRONTEND_URL`, and
+`FILE_STORAGE_BACKEND=postgres`. The PDF bytes and cover images are stored
+in the PostgreSQL `BookFile` table. No persistent Render disk or R2
+credentials are required for this setup.
+
+PostgreSQL storage is the default when `NODE_ENV=production`; local
+development defaults to local filesystem storage unless R2 credentials are
+present. `FILE_STORAGE_BACKEND` can explicitly select `local`, `postgres`, or
+`r2`. Apply the new Prisma migration as part of the hosted release before
+deploying code that selects PostgreSQL storage.
 
 ### Cloudflare R2 object storage
 
-The backend uses local `UPLOAD_DIR` storage by default. To use R2, create a
-bucket in the Cloudflare dashboard under **R2 Object Storage**. Create an
+To use R2, create a bucket in the Cloudflare dashboard under
+**R2 Object Storage**. Create an
 R2 API token with **Object Read & Write** permissions scoped to that bucket.
 Use the token's access key ID and secret access key, and the account ID shown
 in the R2 dashboard.
@@ -200,10 +210,9 @@ Render's service environment settings):
 | `R2_BUCKET_NAME` | Exact bucket name |
 | `R2_ENDPOINT` | Optional S3 endpoint; defaults to `https://<R2_ACCOUNT_ID>.r2.cloudflarestorage.com` |
 
-Set all four required R2 credentials to enable R2. Leave them all blank for
-local development. A partial R2 configuration fails backend startup rather
-than silently writing new files to local disk. `R2_ENDPOINT` is optional;
-set it only when using a non-default S3-compatible endpoint.
+Set all four required R2 credentials and `FILE_STORAGE_BACKEND=r2` to use
+R2. `R2_ENDPOINT` is optional; set it only when using a non-default
+S3-compatible endpoint.
 
 Keep the bucket private. The application stores object keys in the existing
 `filePath` and `coverUrl` database fields and serves cover images through its
@@ -274,8 +283,9 @@ generate a cover from the first PDF page).
 At a high level:
 
 1. Install workspace dependencies with `pnpm install --frozen-lockfile`.
-2. Provide a production `DATABASE_URL` and either a writable, persistent
-   `UPLOAD_DIR` for local storage or all required R2 variables.
+2. Provide a production `DATABASE_URL`. File storage defaults to PostgreSQL
+   in production; optionally set `FILE_STORAGE_BACKEND=local` with a
+   persistent `UPLOAD_DIR`, or select `r2` with its required credentials.
 3. Generate the Prisma client and apply committed migrations:
 
    ```bash
@@ -332,7 +342,8 @@ production secret values into source control.
 | `FRONTEND_PORT` | Compose | Host-published frontend port |
 | `DATABASE_URL` | Backend/Prisma | PostgreSQL connection string; Compose constructs it using the `database` service name |
 | `PORT` | Backend | HTTP listen port; defaults to `3000` |
-| `UPLOAD_DIR` | Backend/seed | Local directory for PDFs and covers; writable and durable when R2 is not configured |
+| `UPLOAD_DIR` | Backend/seed | Local directory for PDFs and covers; used only when `FILE_STORAGE_BACKEND=local` |
+| `FILE_STORAGE_BACKEND` | Backend | `local`, `postgres`, or `r2`; production defaults to `postgres`, development defaults to local (or R2 when credentials are configured) |
 | `R2_ACCOUNT_ID` | Backend | Cloudflare account ID; required to enable R2 |
 | `R2_ACCESS_KEY_ID` | Backend | R2 S3-compatible API token access key |
 | `R2_SECRET_ACCESS_KEY` | Backend | R2 S3-compatible API token secret |
@@ -366,6 +377,8 @@ together:
   reading progress, sessions, and payment attempts.
 - With local storage, `UPLOAD_DIR` contains the uploaded PDF and image bytes
   referenced by those database records.
+- With PostgreSQL storage, `BookFile` stores file contents as binary
+  `BYTEA`; database backups include these bytes alongside the book records.
 - With R2 storage, the bucket contains those objects. The repository backup
   scripts archive local Compose uploads only; they do not back up or restore
   R2 objects. Arrange a separate R2 export/backup if the bucket must be
@@ -383,11 +396,11 @@ The repository includes:
 ```
 
 These scripts require the Docker Compose environment and `.env`. A backup
-contains a copy of `.env`, the database dump, and the uploads archive; keep
-the backup directory private and store an additional copy off-host. Restore
-is destructive: it replaces the configured database and clears the uploads
-volume before restoring. Read the script prompts and verify the target
-environment before confirming.
+contains a copy of `.env`, the database dump, and the local uploads archive;
+keep the backup directory private and store an additional copy off-host.
+Restore is destructive: it replaces the configured database and clears the
+uploads volume before restoring. Read the script prompts and verify the
+target environment before confirming.
 
 For production releases, apply migrations with `prisma migrate deploy` as
 part of a controlled release. Do not use `prisma migrate reset` or `prisma
@@ -444,8 +457,8 @@ marketplace. Before accepting real users or data:
   credentials and callback requirements before enabling live checkout.
 - Confirm durable storage, backup retention, and a tested restore procedure
   for both PostgreSQL and uploads.
-- Set request size limits consistently with the 40 MB PDF upload and 5 MB
-  cover upload limits.
+- Keep request size limits consistent with the 5 MB PDF and 5 MB cover
+  upload limits.
 - Monitor `/api/health`, backend logs, database health, disk usage, and
   upload failures.
 - Review privacy, terms, moderation, and data-retention requirements for the

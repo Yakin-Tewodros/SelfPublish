@@ -8,7 +8,7 @@ export interface StoredFile {
 }
 
 export interface FileStorage {
-  put(key: string, contents: Buffer): Promise<void>;
+  put(key: string, contents: Buffer, bookId: string): Promise<void>;
   get(key: string): Promise<StoredFile | null>;
   delete(key: string): Promise<void>;
   exists(key: string): Promise<boolean>;

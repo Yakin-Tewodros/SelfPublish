@@ -46,7 +46,11 @@ export class R2FileStorage implements FileStorage, OnModuleDestroy {
     });
   }
 
-  async put(key: string, contents: Buffer): Promise<void> {
+  async put(
+    key: string,
+    contents: Buffer,
+    _bookId: string,
+  ): Promise<void> {
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.config.bucketName,

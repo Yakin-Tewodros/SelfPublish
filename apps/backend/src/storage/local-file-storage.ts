@@ -19,7 +19,7 @@ export class LocalFileStorage implements FileStorage {
     this.rootDirectory = path.resolve(uploadDir);
   }
 
-  async put(key: string, contents: Buffer): Promise<void> {
+  async put(key: string, contents: Buffer, _bookId: string): Promise<void> {
     const filePath = this.resolveKey(key);
     await mkdir(path.dirname(filePath), { recursive: true });
     await writeFile(filePath, contents);

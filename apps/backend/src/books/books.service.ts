@@ -207,6 +207,7 @@ export class BooksService {
           await this.storage.put(
             coverFilename,
             await readFile(`${outputPrefix}.png`),
+            book.id,
           );
         } finally {
           await rm(tempDirectory, { recursive: true, force: true });
@@ -254,6 +255,12 @@ export class BooksService {
     if (user.role !== 'AUTHOR')
       throw new ForbiddenException('Only authors can upload books');
     if (!file) throw new BadRequestException('Choose a PDF file to upload');
+    if (
+      file.size > 5 * 1024 * 1024 ||
+      file.buffer.byteLength > 5 * 1024 * 1024
+    ) {
+      throw new BadRequestException('PDF files cannot be larger than 5 MB');
+    }
     const looksLikePdf =
       file.buffer.subarray(0, 5).toString('ascii') === '%PDF-';
     if (
@@ -301,11 +308,9 @@ export class BooksService {
       ? `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}`
       : null;
 
+    let createdBook: { id: string } | null = null;
     try {
-      await this.storage.put(storedFilename, file.buffer);
-      if (cover && coverFilename)
-        await this.storage.put(coverFilename, cover.buffer);
-      return await this.prisma.book.create({
+      const book = await this.prisma.book.create({
         data: {
           title,
           description,
@@ -321,7 +326,22 @@ export class BooksService {
         },
         include: { category: true },
       });
+      createdBook = book;
+      await this.storage.put(storedFilename, file.buffer, book.id);
+      if (cover && coverFilename)
+        await this.storage.put(coverFilename, cover.buffer, book.id);
+      return book;
     } catch (error) {
+      if (createdBook) {
+        try {
+          await this.prisma.book.delete({ where: { id: createdBook.id } });
+        } catch (cleanupError) {
+          throw new AggregateError(
+            [error, cleanupError],
+            'Book creation failed and the new book could not be removed',
+          );
+        }
+      }
       return this.rollbackStoredFiles(
         [storedFilename, ...(coverFilename ? [coverFilename] : [])],
         error,
@@ -391,7 +411,7 @@ export class BooksService {
     });
     if (!book) throw new NotFoundException('Book not found');
     const filename = `${randomUUID()}${path.extname(cover.originalname).toLowerCase() || '.jpg'}`;
-    await this.storage.put(filename, cover.buffer);
+    await this.storage.put(filename, cover.buffer, book.id);
     try {
       await this.prisma.book.update({
         where: { id: book.id },
@@ -663,8 +683,7 @@ export class BooksService {
         where: { userId_bookId: { userId: user.id, bookId } },
         include: { book: true },
       });
-      if (!item)
-        throw new ForbiddenException('Purchase this book to read it');
+      if (!item) throw new ForbiddenException('Purchase this book to read it');
       book = item.book;
     }
     const file = await this.storage.get(book.filePath);

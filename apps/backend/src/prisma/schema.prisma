@@ -58,10 +58,21 @@ model Book {
   readingProgress  ReadingProgress[]
   reviews          Review[]
   paymentAttempts  PaymentAttempt[]
+  files            BookFile[]
 
   @@index([status, createdAt])
   @@index([authorId])
   @@index([categoryId])
+}
+
+model BookFile {
+  key       String   @id
+  bookId    String
+  contents  Bytes
+  createdAt DateTime @default(now())
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@index([bookId])
 }
 
 model Session {

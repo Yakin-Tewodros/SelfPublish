@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
+import { PrismaModule } from '../prisma/prisma.module.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 import { FILE_STORAGE } from './file-storage.js';
 import { LocalFileStorage } from './local-file-storage.js';
+import { PostgresFileStorage } from './postgres-file-storage.js';
 import { R2FileStorage } from './r2-file-storage.js';
 
 const r2RequiredVariables = [
@@ -11,21 +14,37 @@ const r2RequiredVariables = [
 ] as const;
 
 @Module({
+  imports: [PrismaModule],
   providers: [
     {
       provide: FILE_STORAGE,
-      useFactory: () => {
+      inject: [PrismaService],
+      useFactory: (prisma: PrismaService) => {
         const values = r2RequiredVariables.map((name) =>
           process.env[name]?.trim(),
         );
         const endpoint = process.env.R2_ENDPOINT?.trim();
-        const anyR2Configuration = [...values, endpoint].some(Boolean);
-        const completeR2Configuration = values.every(Boolean);
+        const hasR2Configuration = [...values, endpoint].some(Boolean);
+        const selectedBackend =
+          process.env.FILE_STORAGE_BACKEND?.trim().toLowerCase() ||
+          (process.env.NODE_ENV === 'production'
+            ? 'postgres'
+            : hasR2Configuration
+              ? 'r2'
+              : 'local');
 
-        if (!anyR2Configuration) {
+        if (selectedBackend === 'local') {
           return new LocalFileStorage(process.env.UPLOAD_DIR || 'uploads');
         }
-        if (!completeR2Configuration) {
+        if (selectedBackend === 'postgres') {
+          return new PostgresFileStorage(prisma);
+        }
+        if (selectedBackend !== 'r2') {
+          throw new Error(
+            'FILE_STORAGE_BACKEND must be local, postgres, or r2',
+          );
+        }
+        if (!values.every(Boolean)) {
           throw new Error(
             `Configure all of ${r2RequiredVariables.join(', ')} to enable R2 storage`,
           );

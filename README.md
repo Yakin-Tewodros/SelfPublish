@@ -127,11 +127,11 @@ Configure the static host or reverse proxy to serve `index.html` for frontend ro
 
 ## Data and production cautions
 
-- PostgreSQL data and uploaded files are stored separately. Back up both; see [`scripts/backup.sh`](./scripts/backup.sh) and [`scripts/restore.sh`](./scripts/restore.sh).
+- With PostgreSQL file storage, PDFs and covers are stored as binary data in the database. Local filesystem and optional R2 storage are also supported. Back up the database and, when selected, the corresponding filesystem uploads or R2 objects; see [`scripts/backup.sh`](./scripts/backup.sh) and [`scripts/restore.sh`](./scripts/restore.sh).
 - Use a new database and uploads volume for a clean deployment. The seed is not a data-reset command.
 - The checked-in Compose setup is for development: it uses the Vite and NestJS development servers and exposes local service ports.
 - Authentication and authorization are demo-grade, the bootstrap admin is passwordless, and backend CORS currently allows the local frontend origin. Do not expose the app publicly with these defaults.
-- Persist `UPLOAD_DIR` in hosted deployments; an ephemeral filesystem will lose uploaded books.
+- Apply Prisma migrations before switching a hosted deployment to PostgreSQL file storage. Existing files in local or R2 storage are not copied automatically.
 
 ## Repository layout
 
