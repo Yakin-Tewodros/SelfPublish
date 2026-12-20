@@ -42,6 +42,7 @@ function App() {
   const [popularBooks, setPopularBooks] = useState<Book[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [error, setError] = useState('');
   const [ownedBookIds, setOwnedBookIds] = useState<string[]>([]);
   const [adminNeedsAttention, setAdminNeedsAttention] = useState(false);
@@ -157,6 +158,13 @@ function App() {
       )
       .catch(() => setOwnedBookIds([]));
   }, [user]);
+  useEffect(() => {
+    if (!loading) return;
+    const timer = window.setInterval(() => {
+      setElapsedSeconds((seconds) => seconds + 1);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
   useEffect(() => {
     let previousY = window.scrollY;
     const onScroll = () => {
@@ -276,6 +284,12 @@ function App() {
     navigate('home');
   }
   const visibleBooks = books.slice(0, 3);
+  const isWakingUp = loading && elapsedSeconds >= 2;
+  const remainingSeconds = Math.max(0, 60 - elapsedSeconds);
+  const formattedCountdown = `${Math.floor(remainingSeconds / 60)}:${String(
+    remainingSeconds % 60,
+  ).padStart(2, '0')}`;
+  const wakeupProgress = Math.min(100, Math.round((elapsedSeconds / 60) * 100));
 
   return (
     <div className={`app-shell${route.view === 'read' ? ' reader-shell' : ''}`}>
@@ -366,6 +380,17 @@ function App() {
           )}
         </div>
       </header>
+      {isWakingUp && route.view !== 'home' && (
+        <div className="wakeup-banner" role="status" aria-live="polite">
+          <div className="loader" />
+          <span>
+            Waking up the server…{' '}
+            {remainingSeconds > 0
+              ? `~${formattedCountdown} left`
+              : 'almost there!'}
+          </span>
+        </div>
+      )}
       {error && (
         <div className="alert error">
           {error}
@@ -374,8 +399,31 @@ function App() {
       )}
       {loading && route.view === 'home' ? (
         <main className="page centered">
-          <div className="loader" />
-          Loading the shelf…
+          {isWakingUp ? (
+            <div className="wakeup-card" role="status" aria-live="polite">
+              <div className="loader" />
+              <p className="eyebrow">STARTING UP</p>
+              <h2>Waking up the server…</h2>
+              <p className="wakeup-copy">
+                Our backend sleeps when idle and can take up to a minute to
+                start back up. Thanks for waiting!
+              </p>
+              <div className="wakeup-countdown">
+                {remainingSeconds > 0 ? formattedCountdown : 'Almost there…'}
+              </div>
+              <div className="wakeup-progress-track">
+                <div
+                  className="wakeup-progress-fill"
+                  style={{ width: `${wakeupProgress}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="loader" />
+              Loading the shelf…
+            </>
+          )}
         </main>
       ) : route.view === 'login' ? (
         <Login onLogin={login} onBlocked={handleBlocked} />
