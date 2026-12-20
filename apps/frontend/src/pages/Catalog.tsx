@@ -33,7 +33,8 @@ export function Home({
             <em>staying for.</em>
           </h1>
           <p className="hero-copy">
-            Discover new books from independent authors and read them online.
+            Find your next favorite read straight from independent writers,
+            sample pages before you buy, and keep your bookshelf in the browser.
           </p>
           <button className="button dark" onClick={onBrowse}>
             Explore the shelf <span>↗</span>

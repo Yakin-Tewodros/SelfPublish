@@ -12,34 +12,43 @@ async function bootstrap() {
       { path: 'api', method: RequestMethod.GET },
     ],
   });
+  app.enableCors({
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true,
+    allowedHeaders: ['Content-Type', 'x-user-id', 'x-auth-token'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+  });
   const prisma = app.get(PrismaService);
   app.use(async (request: Request, _response: Response, next: NextFunction) => {
+    if (request.method === 'OPTIONS') {
+      next();
+      return;
+    }
     const tokenHeader = request.headers['x-auth-token'];
     const token = Array.isArray(tokenHeader) ? tokenHeader[0] : tokenHeader;
     if (token) {
-      const session = await prisma.session.findUnique({
-        where: { token },
-        include: { user: true },
-      });
-      if (
-        session &&
-        session.expiresAt > new Date() &&
-        session.user.accountStatus === 'APPROVED'
-      ) {
-        request.headers['x-user-id'] = session.user.id;
-      } else {
+      try {
+        const session = await prisma.session.findUnique({
+          where: { token },
+          include: { user: true },
+        });
+        if (
+          session &&
+          session.expiresAt > new Date() &&
+          session.user.accountStatus === 'APPROVED'
+        ) {
+          request.headers['x-user-id'] = session.user.id;
+        } else {
+          delete request.headers['x-user-id'];
+        }
+      } catch (err) {
+        console.error('Session lookup failed:', err);
         delete request.headers['x-user-id'];
       }
     } else {
       delete request.headers['x-user-id'];
     }
     next();
-  });
-  app.enableCors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    credentials: true,
-    allowedHeaders: ['Content-Type', 'x-user-id', 'x-auth-token'],
-    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   });
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }

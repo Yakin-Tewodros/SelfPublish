@@ -55,6 +55,11 @@ async function main() {
   );
   const entries = [
     { loc: `${siteUrl}/`, lastmod: null },
+    { loc: `${siteUrl}/browse`, lastmod: null },
+    { loc: `${siteUrl}/authors`, lastmod: null },
+    { loc: `${siteUrl}/contact`, lastmod: null },
+    { loc: `${siteUrl}/privacy`, lastmod: null },
+    { loc: `${siteUrl}/tos`, lastmod: null },
     ...publishedBooks.map((book) => ({
       loc: `${siteUrl}/books/${encodeURIComponent(book.id)}`,
       lastmod:

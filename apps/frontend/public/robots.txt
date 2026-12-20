@@ -1,9 +1,12 @@
 User-agent: *
 Allow: /
+Allow: /authors
 Disallow: /admin
-Disallow: /author
+Disallow: /author$
+Disallow: /blocked
 Disallow: /library
 Disallow: /login
 Disallow: /read
+Disallow: /settings
 Disallow: /signup
 Disallow: /upload
