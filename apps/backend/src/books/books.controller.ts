@@ -55,6 +55,7 @@ export class BooksController {
 
   @Get('books/:id/cover')
   @Header('Content-Disposition', 'inline')
+  @Header('Cache-Control', 'public, max-age=31536000, immutable')
   async cover(@Param('id') id: string) {
     const file = await this.books.getCoverFile(id);
     return new StreamableFile(file.stream, {
