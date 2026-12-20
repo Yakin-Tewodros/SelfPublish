@@ -6,7 +6,7 @@ import { Empty } from '../components/Content';
 import type { Book, LibraryItem, Review, User } from '../types';
 import { navigate } from '../utils/navigation';
 import { setPageMetadata } from '../utils/seo';
-import { money } from '../utils/format';
+import { money, averageRating } from '../utils/format';
 
 export function BookDetail({
   bookId,
@@ -23,6 +23,15 @@ export function BookDetail({
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewing, setReviewing] = useState(false);
+  const [coverExpanded, setCoverExpanded] = useState(false);
+  useEffect(() => {
+    if (!coverExpanded) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCoverExpanded(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [coverExpanded]);
   useEffect(() => {
     const canOwn = user?.role === 'READER' || user?.role === 'AUTHOR';
     const requests: [
@@ -119,15 +128,25 @@ export function BookDetail({
         Loading book…
       </main>
     );
+  const avgRating = averageRating(book);
+  const reviewCount = book.reviews?.length || 0;
   return (
     <main className="page detail-page">
       <button className="back-link" onClick={() => navigate('browse')}>
         ← Back to catalog
       </button>
       <div className="detail-grid">
-        <div className="cover detail-cover">
+        <button
+          type="button"
+          className="cover detail-cover detail-cover-button"
+          aria-label={`Expand cover for ${book.title}`}
+          onClick={() => setCoverExpanded(true)}
+        >
           <BookCover book={book} />
-        </div>
+          <span className="cover-expand-hint" aria-hidden="true">
+            Click to expand
+          </span>
+        </button>
         <div className="detail-copy">
           <p className="eyebrow">
             {book.category?.name || 'INDEPENDENT'} · BY{' '}
@@ -147,9 +166,28 @@ export function BookDetail({
             )}
           </p>
           <h1>{book.title}</h1>
-          <p>{book.description}</p>
-          <div className="detail-buy">
-            <strong>{money(book.price)}</strong>
+          <div className="detail-meta-row">
+            <span className="detail-rating-pill">
+              {avgRating ? (
+                <>
+                  <span className="stars" aria-hidden="true">
+                    ★
+                  </span>{' '}
+                  {avgRating.toFixed(1)} · {reviewCount}{' '}
+                  {reviewCount === 1 ? 'review' : 'reviews'}
+                </>
+              ) : (
+                'No reviews yet'
+              )}
+            </span>
+            {owned && <span className="detail-owned-pill">In your library</span>}
+          </div>
+          <p className="detail-description">{book.description}</p>
+          <div className="detail-buy-bar">
+            <div className="detail-price-block">
+              <span className="detail-price-label">Price</span>
+              <strong>{money(book.price)}</strong>
+            </div>
             <button
               className="button dark"
               disabled={buying}
@@ -162,16 +200,42 @@ export function BookDetail({
                   : 'Purchase →'}
             </button>
           </div>
-          <small>Instant access · Read online</small>
+          <small className="detail-perks">
+            Instant access · Read online on desktop &amp; mobile
+          </small>
         </div>
       </div>
+      {coverExpanded && (
+        <div
+          className="cover-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${book.title} cover preview`}
+          onClick={() => setCoverExpanded(false)}
+        >
+          <button
+            type="button"
+            className="cover-lightbox-close"
+            aria-label="Close cover preview"
+            onClick={() => setCoverExpanded(false)}
+          >
+            ×
+          </button>
+          <div
+            className="cover-lightbox-frame"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <BookCover book={book} />
+          </div>
+        </div>
+      )}
       <section className="reviews-section">
         <div className="section-heading">
           <div>
             <p className="eyebrow">READER NOTES</p>
             <h2>Reviews</h2>
           </div>
-          <span>{book.reviews?.length || 0} reviews</span>
+          <span className="admin-count-badge">{reviewCount}</span>
         </div>
         {owned &&
           (user?.role === 'READER' ||
@@ -183,11 +247,11 @@ export function BookDetail({
                 value={reviewRating}
                 onChange={(e) => setReviewRating(Number(e.target.value))}
               >
-                <option value="5">★★★★★</option>
-                <option value="4">★★★★☆</option>
-                <option value="3">★★★☆☆</option>
-                <option value="2">★★☆☆☆</option>
-                <option value="1">★☆☆☆☆</option>
+                <option value="5">★★★★★ (5)</option>
+                <option value="4">★★★★☆ (4)</option>
+                <option value="3">★★★☆☆ (3)</option>
+                <option value="2">★★☆☆☆ (2)</option>
+                <option value="1">★☆☆☆☆ (1)</option>
               </select>
             </label>
             <label>
@@ -207,18 +271,35 @@ export function BookDetail({
         {book.reviews?.length ? (
           <div className="review-list">
             {book.reviews.map((review) => (
-              <div className="review" key={review.id}>
-                <div>
-                  <strong className="notranslate" translate="no">
-                    {review.user.name}
-                  </strong>
-                  <span className="stars">
+              <article className="review" key={review.id}>
+                <div className="review-header">
+                  <div className="admin-user-cell">
+                    <span
+                      className="admin-user-avatar notranslate"
+                      translate="no"
+                      aria-hidden="true"
+                    >
+                      {review.user.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div>
+                      <strong className="notranslate" translate="no">
+                        {review.user.name}
+                      </strong>
+                      <small className="review-date">
+                        {new Date(review.createdAt).toLocaleDateString()}
+                      </small>
+                    </div>
+                  </div>
+                  <span
+                    className="stars"
+                    aria-label={`${review.rating} out of 5 stars`}
+                  >
                     {'★'.repeat(review.rating)}
                     {'☆'.repeat(5 - review.rating)}
                   </span>
                 </div>
                 <p>{review.comment || 'No written comment.'}</p>
-              </div>
+              </article>
             ))}
           </div>
         ) : (

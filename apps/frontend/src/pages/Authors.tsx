@@ -16,6 +16,7 @@ export function AuthorsList({
 }) {
   const [authors, setAuthors] = useState<AuthorSummary[]>([]);
   const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'popular' | 'new' | 'rated'>('popular');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -27,16 +28,36 @@ export function AuthorsList({
   }, [onError]);
 
   const query = search.trim().toLowerCase();
-  const visible = authors.filter(
-    (author) =>
-      !query ||
-      author.name.toLowerCase().includes(query) ||
-      (author.bio || '').toLowerCase().includes(query),
-  );
+  const visible = authors
+    .filter(
+      (author) =>
+        !query ||
+        author.name.toLowerCase().includes(query) ||
+        (author.bio || '').toLowerCase().includes(query),
+    )
+    .sort((a, b) => {
+      if (sort === 'popular') {
+        const salesDiff = (b.salesCount || 0) - (a.salesCount || 0);
+        if (salesDiff !== 0) return salesDiff;
+        const booksDiff = b.bookCount - a.bookCount;
+        if (booksDiff !== 0) return booksDiff;
+        return a.name.localeCompare(b.name);
+      }
+      if (sort === 'rated') {
+        const ratingDiff = (b.averageRating || 0) - (a.averageRating || 0);
+        if (ratingDiff !== 0) return ratingDiff;
+        const reviewDiff = (b.reviewCount || 0) - (a.reviewCount || 0);
+        if (reviewDiff !== 0) return reviewDiff;
+        return a.name.localeCompare(b.name);
+      }
+      const aTime = new Date(a.latestBookAt || a.createdAt).getTime();
+      const bTime = new Date(b.latestBookAt || b.createdAt).getTime();
+      return bTime - aTime;
+    });
 
   return (
-    <main className="page">
-      <div className="browse-header">
+    <main className="page authors-list-page">
+      <div className="browse-header authors-header">
         <div className="page-intro compact">
           <p className="eyebrow">THE WRITERS</p>
           <h1>
@@ -52,6 +73,17 @@ export function AuthorsList({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <select
+            aria-label="Sort authors"
+            value={sort}
+            onChange={(e) =>
+              setSort(e.target.value as 'popular' | 'new' | 'rated')
+            }
+          >
+            <option value="popular">Popular</option>
+            <option value="new">Newest</option>
+            <option value="rated">Highest rated</option>
+          </select>
         </div>
       </div>
 
@@ -70,18 +102,28 @@ export function AuthorsList({
               onClick={() => navigate('authorProfile', author.id)}
             >
               <div className="author-card-top">
-                <span className="author-avatar notranslate" translate="no" aria-hidden="true">
+                <span
+                  className="author-avatar notranslate"
+                  translate="no"
+                  aria-hidden="true"
+                >
                   {author.name.slice(0, 1).toUpperCase()}
                 </span>
-                <div>
+                <div className="author-card-identity">
                   <h2 className="notranslate" translate="no">
                     {author.name}
                   </h2>
                   <span className="author-book-count">
                     {author.bookCount}{' '}
                     {author.bookCount === 1 ? 'book' : 'books'}
+                    {author.averageRating
+                      ? ` · ★ ${author.averageRating.toFixed(1)}`
+                      : ''}
                   </span>
                 </div>
+                <span className="author-card-chevron" aria-hidden="true">
+                  →
+                </span>
               </div>
               <p
                 className={`author-card-bio${author.bio ? '' : ' is-default'}`}

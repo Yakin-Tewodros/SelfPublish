@@ -9,13 +9,17 @@ export function Footer({ user }: { user: User | null }) {
     <footer className="site-footer">
       <div className="footer-grid">
         <div className="footer-brand">
-          <button className="brand notranslate" translate="no" onClick={() => navigate('home')}>
+          <button
+            className="brand notranslate"
+            translate="no"
+            onClick={() => navigate('home')}
+          >
             <span className="brand-mark">SP</span>
             <span>SelfPublish</span>
           </button>
           <p className="footer-tagline">
-            Independent books, read online. A quiet shelf for writers and
-            curious readers.
+            Independent books, read online. A quiet shelf for creative writers
+            and curious readers.
           </p>
         </div>
 

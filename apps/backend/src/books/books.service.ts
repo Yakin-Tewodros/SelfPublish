@@ -163,21 +163,47 @@ export class BooksService {
         name: true,
         bio: true,
         createdAt: true,
-        _count: {
+        books: {
+          where: { status: 'APPROVED' },
           select: {
-            books: { where: { status: 'APPROVED' } },
+            createdAt: true,
+            _count: { select: { orderItems: true } },
+            reviews: { select: { rating: true } },
           },
         },
       },
       orderBy: { name: 'asc' },
     });
-    return authors.map((author) => ({
-      id: author.id,
-      name: author.name,
-      bio: author.bio,
-      createdAt: author.createdAt,
-      bookCount: author._count.books,
-    }));
+    return authors.map((author) => {
+      const bookCount = author.books.length;
+      const salesCount = author.books.reduce(
+        (sum, book) => sum + book._count.orderItems,
+        0,
+      );
+      const allRatings = author.books.flatMap((book) =>
+        book.reviews.map((review) => review.rating),
+      );
+      const reviewCount = allRatings.length;
+      const averageRating = reviewCount
+        ? allRatings.reduce((sum, r) => sum + r, 0) / reviewCount
+        : null;
+      const latestBookAt = author.books.reduce<Date | null>(
+        (latest, book) =>
+          !latest || book.createdAt > latest ? book.createdAt : latest,
+        null,
+      );
+      return {
+        id: author.id,
+        name: author.name,
+        bio: author.bio,
+        createdAt: author.createdAt,
+        bookCount,
+        salesCount,
+        reviewCount,
+        averageRating,
+        latestBookAt,
+      };
+    });
   }
 
   async getAuthorProfile(id: string) {

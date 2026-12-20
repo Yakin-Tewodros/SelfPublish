@@ -45,6 +45,10 @@ export type AuthorSummary = {
   bio?: string | null;
   createdAt: string;
   bookCount: number;
+  salesCount?: number;
+  reviewCount?: number;
+  averageRating?: number | null;
+  latestBookAt?: string | null;
 };
 export type AuthorProfile = {
   id: string;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { api, errorMessage } from '../services/api';
 import type { Book, User } from '../types';
 import { navigate } from '../utils/navigation';
@@ -9,6 +10,8 @@ GlobalWorkerOptions.workerSrc = new URL(
   'pdfjs-dist/build/pdf.worker.min.mjs',
   import.meta.url,
 ).toString();
+
+const BASE_SCALE = 1.35;
 
 function PdfReaderCanvas({
   url,
@@ -24,38 +27,109 @@ function PdfReaderCanvas({
   onError: (message: string) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
+  const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
+  const [docReady, setDocReady] = useState(0);
+
   useEffect(() => {
     let cancelled = false;
-    const task = getDocument(url);
-    task.promise
-      .then(async (pdf) => {
-        if (cancelled) return;
+    const loadingTask = getDocument(url);
+    loadingTask.promise
+      .then((pdf) => {
+        if (cancelled) {
+          void pdf.destroy();
+          return;
+        }
+        pdfDocRef.current = pdf;
         onTotalPages(pdf.numPages);
-        const pdfPage = await pdf.getPage(page);
-        if (cancelled) return;
-        const viewport = pdfPage.getViewport({ scale });
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await pdfPage.render({ canvasContext: context, viewport }).promise;
+        setDocReady((n) => n + 1);
       })
       .catch((error) => {
-        if (!cancelled)
+        if (!cancelled) {
           onError(
             error instanceof Error
               ? error.message
               : 'Could not render this PDF',
           );
+        }
       });
     return () => {
       cancelled = true;
-      void task.destroy();
+      renderTaskRef.current?.cancel();
+      renderTaskRef.current = null;
+      const doc = pdfDocRef.current;
+      pdfDocRef.current = null;
+      if (doc) void doc.destroy();
+      void loadingTask.destroy();
     };
-  }, [url, page, scale, onTotalPages, onError]);
-  return <canvas className="pdf-reader-canvas" ref={canvasRef} />;
+  }, [url, onTotalPages, onError]);
+
+  useEffect(() => {
+    const pdf = pdfDocRef.current;
+    if (!pdf || docReady === 0) return;
+
+    let cancelled = false;
+    renderTaskRef.current?.cancel();
+
+    pdf
+      .getPage(page)
+      .then((pdfPage) => {
+        if (cancelled) return;
+        const viewport = pdfPage.getViewport({ scale });
+        const offscreen = document.createElement('canvas');
+        offscreen.width = viewport.width;
+        offscreen.height = viewport.height;
+        const offCtx = offscreen.getContext('2d');
+        if (!offCtx) return;
+
+        const renderTask = pdfPage.render({
+          canvasContext: offCtx,
+          viewport,
+        });
+        renderTaskRef.current = renderTask;
+
+        return renderTask.promise.then(() => {
+          if (cancelled) return;
+          const canvas = canvasRef.current;
+          if (!canvas) return;
+          canvas.width = offscreen.width;
+          canvas.height = offscreen.height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          ctx.drawImage(offscreen, 0, 0);
+        });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        if (
+          error instanceof Error &&
+          error.name === 'RenderingCancelledException'
+        ) {
+          return;
+        }
+        onError(
+          error instanceof Error ? error.message : 'Could not render this PDF',
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      renderTaskRef.current?.cancel();
+    };
+  }, [docReady, page, scale, onError]);
+
+  const zoomRatio = scale / BASE_SCALE;
+
+  return (
+    <canvas
+      className="pdf-reader-canvas"
+      ref={canvasRef}
+      draggable={false}
+      onContextMenu={(e) => e.preventDefault()}
+      onDragStart={(e) => e.preventDefault()}
+      style={{ '--zoom-ratio': zoomRatio } as React.CSSProperties}
+    />
+  );
 }
 
 export function Reader({
@@ -185,6 +259,8 @@ export function Reader({
     }
   }
 
+  const zoomPercent = Math.round((zoom / BASE_SCALE) * 100);
+  const isZoomed = zoomPercent > 100;
   const progressPercent = totalPages
     ? Math.min(100, Math.round((page / totalPages) * 100))
     : 0;
@@ -203,7 +279,14 @@ export function Reader({
             <span>{isAdminPreview ? 'Queue' : 'Library'}</span>
           </button>
           <div className="reader-title-group">
-            <h1 title={bookTitle}>{bookTitle || 'Loading…'}</h1>
+            <button
+              type="button"
+              className="reader-title-button"
+              title={bookTitle ? `View ${bookTitle}` : undefined}
+              onClick={() => navigate('detail', bookId)}
+            >
+              {bookTitle || 'Loading…'}
+            </button>
             {totalPages > 0 && (
               <span className="reader-meta">
                 {isAdminPreview ? 'Admin preview · ' : ''}
@@ -262,9 +345,26 @@ export function Reader({
               >
                 −
               </button>
-              <span className="zoom-value">
-                {Math.round((zoom / 1.35) * 100)}%
-              </span>
+              <button
+                type="button"
+                className={`zoom-value${Math.round((zoom / BASE_SCALE) * 100) !== 100 ? ' zoom-reset' : ''}`}
+                disabled={Math.round((zoom / BASE_SCALE) * 100) === 100}
+                onClick={() => setZoom(BASE_SCALE)}
+                aria-label="Reset zoom to 100%"
+                title="Reset zoom to 100%"
+              >
+                {Math.round((zoom / BASE_SCALE) * 100)}%
+              </button>
+              {Math.round((zoom / BASE_SCALE) * 100) !== 100 && (
+                <button
+                  type="button"
+                  className="reader-fit-button"
+                  onClick={() => setZoom(BASE_SCALE)}
+                  aria-label="Fit to page (100%)"
+                >
+                  100%
+                </button>
+              )}
               <button
                 type="button"
                 className="reader-icon-button"
@@ -295,10 +395,12 @@ export function Reader({
       </header>
       {url ? (
         <>
-          <div className="pdf-reader">
+          <div className={`pdf-reader${isZoomed ? ' is-zoomed' : ''}`}>
             <div
               className="pdf-page-stage"
               onClick={handlePageClick}
+              onContextMenu={(e) => e.preventDefault()}
+              onDragStart={(e) => e.preventDefault()}
               role="presentation"
             >
               {page > 1 && (
@@ -307,7 +409,6 @@ export function Reader({
                 </span>
               )}
               <PdfReaderCanvas
-                key={zoom}
                 url={url}
                 page={page}
                 scale={zoom}
