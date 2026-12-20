@@ -42,24 +42,41 @@ export function Library({
       {visible.length ? (
         <div className="library-list">
           {visible.map((item) => (
-            <button
-              className="library-row"
-              key={item.book.id}
-              aria-label={`Read ${item.book.title} online`}
-              onClick={() => navigate('read', item.book.id)}
-            >
-              <span className="mini-cover">{item.book.title.slice(0, 1)}</span>
-              <span className="library-book-details">
-                <span className="category">
-                  {item.book.category?.name || 'Independent'} ·{' '}
-                  {item.book.author.name}
+            <div className="library-row" key={item.book.id}>
+              <button
+                className="library-book-link"
+                aria-label={`Read ${item.book.title} online`}
+                onClick={() => navigate('read', item.book.id)}
+              >
+                <span className="mini-cover">
+                  {item.book.title.slice(0, 1)}
                 </span>
-                <strong>{item.book.title}</strong>
-                <small>
-                  Purchased {new Date(item.purchasedAt).toLocaleDateString()}
-                </small>
-              </span>
-            </button>
+                <span className="library-book-details">
+                  <span className="category">
+                    {item.book.category?.name || 'Independent'} ·{' '}
+                    {item.book.author.name}
+                  </span>
+                  <strong>{item.book.title}</strong>
+                  <small>
+                    Purchased {new Date(item.purchasedAt).toLocaleDateString()}
+                  </small>
+                </span>
+              </button>
+              <div className="library-actions">
+                <button
+                  className="button ghost small"
+                  onClick={() => navigate('detail', item.book.id)}
+                >
+                  Book page
+                </button>
+                <button
+                  className="button dark small"
+                  onClick={() => navigate('read', item.book.id)}
+                >
+                  Read →
+                </button>
+              </div>
+            </div>
           ))}
         </div>
       ) : (

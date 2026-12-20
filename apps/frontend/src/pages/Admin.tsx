@@ -10,10 +10,12 @@ export function Admin({
   user,
   section,
   onError,
+  onStatsChange,
 }: {
   user: User;
   section: 'queue' | 'users' | 'orders';
   onError: (message: string) => void;
+  onStatsChange?: (stats: Record<string, number>) => void;
 }) {
   const [stats, setStats] = useState<Record<string, number>>({});
   const [books, setBooks] = useState<Book[]>([]);
@@ -31,13 +33,14 @@ export function Admin({
     ])
       .then(([s, b, u, o, a]) => {
         setStats(s.data);
+        onStatsChange?.(s.data);
         setBooks(b.data);
         setUsers(u.data);
         setOrders(o.data);
         setApplications(a.data);
       })
       .catch((e) => onError(errorMessage(e)));
-  }, [user.id, onError]);
+  }, [user.id, onError, onStatsChange]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -193,30 +196,57 @@ export function Admin({
               <h2>Users</h2>
               <span>{users.length}</span>
             </div>
-            <div className="admin-table-wrap">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>User</th>
-                    <th>Email</th>
-                    <th>Role</th>
-                    <th>Account status</th>
-                    <th>Joined</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {users.map((item) => (
-                    <tr key={item.id}>
-                      <td>{item.name}</td>
-                      <td>{item.email}</td>
-                      <td>{item.role}</td>
-                      <td>{statusLabel(item.accountStatus || 'APPROVED')}</td>
-                      <td>{new Date(item.createdAt).toLocaleDateString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {(
+              [
+                ['Admins', 'ADMIN'],
+                ['Authors', 'AUTHOR'],
+                ['Readers', 'READER'],
+              ] as const
+            ).map(([label, role]) => {
+              const group = users.filter((item) => item.role === role);
+              return (
+                <div className="admin-user-group" key={role}>
+                  <div className="admin-user-group-title">
+                    <h3>{label}</h3>
+                    <span>{group.length}</span>
+                  </div>
+                  <div className="admin-table-wrap">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>User</th>
+                          <th>Email</th>
+                          <th>Account status</th>
+                          <th>Joined</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.length ? (
+                          group.map((item) => (
+                            <tr key={item.id}>
+                              <td>{item.name}</td>
+                              <td>{item.email}</td>
+                              <td>
+                                {statusLabel(item.accountStatus || 'APPROVED')}
+                              </td>
+                              <td>
+                                {new Date(item.createdAt).toLocaleDateString()}
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} className="admin-table-empty">
+                              No {label.toLowerCase()} yet.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
           </div>
           <div className="panel admin-data-panel">
             <div className="panel-title">

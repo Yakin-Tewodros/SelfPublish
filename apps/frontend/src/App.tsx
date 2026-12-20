@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from './services/api';
 import { InfoPage } from './components/Content';
+import { Footer } from './components/Footer';
 import { Library } from './pages/Library';
 import { Upload as UploadPage } from './pages/Upload';
 import { Login, Signup } from './pages/Auth';
@@ -145,17 +146,23 @@ function App() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+  const handleAdminStatsChange = useCallback(
+    (stats: Record<string, number>) => {
+      setAdminNeedsAttention(
+        (stats.pendingBooks || 0) + (stats.pendingAdmins || 0) > 0,
+      );
+    },
+    [],
+  );
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
     api
       .get<Record<string, number>>('/admin/stats', {
         headers: { 'x-user-id': user.id },
       })
-      .then((response) =>
-        setAdminNeedsAttention((response.data.pendingBooks || 0) > 0),
-      )
+      .then((response) => handleAdminStatsChange(response.data))
       .catch(() => setAdminNeedsAttention(false));
-  }, [user]);
+  }, [user, handleAdminStatsChange]);
   useEffect(() => {
     const sessionRequest = localStorage.getItem('selfpublish-token')
       ? api.get<User>('/auth/me').catch(() => null)
@@ -205,6 +212,7 @@ function App() {
   function logout() {
     void api.post('/auth/logout').catch(() => undefined);
     setUser(null);
+    setAdminNeedsAttention(false);
     localStorage.removeItem('selfpublish-user');
     localStorage.removeItem('selfpublish-token');
     navigate('home');
@@ -315,9 +323,18 @@ function App() {
         route.id === 'queue' ||
         route.id === 'users' ||
         route.id === 'orders' ? (
-          <AdminSection user={user} section={route.id} onError={setError} />
+          <AdminSection
+            user={user}
+            section={route.id}
+            onError={setError}
+            onStatsChange={handleAdminStatsChange}
+          />
         ) : (
-          <AdminDashboard user={user} onError={setError} />
+          <AdminDashboard
+            user={user}
+            onError={setError}
+            onStatsChange={handleAdminStatsChange}
+          />
         )
       ) : route.view === 'read' && user && route.id ? (
         <Reader user={user} bookId={route.id} onError={setError} />
@@ -357,18 +374,7 @@ function App() {
           onBrowse={() => navigate('browse')}
         />
       )}
-      <footer>
-        <span>SelfPublish</span>
-        <span>
-          <button className="text-button" onClick={() => navigate('contact')}>
-            Contact us
-          </button>{' '}
-          ·{' '}
-          <button className="text-button" onClick={() => navigate('tos')}>
-            Terms of service
-          </button>
-        </span>
-      </footer>
+      <Footer user={user} />
     </div>
   );
 }

@@ -3,6 +3,11 @@ import type { FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import type { AuthResponse, Role, User } from '../types';
 import { navigate } from '../utils/navigation';
+import {
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  validateUsername,
+} from '../utils/validation';
 
 export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
   const [users, setUsers] = useState<User[]>([]);
@@ -99,23 +104,31 @@ export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
 
 export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
   const [name, setName] = useState('');
+  const [nameTouched, setNameTouched] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<Role>('READER');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const nameError = nameTouched ? validateUsername(name) : null;
   async function submit(e: FormEvent) {
     e.preventDefault();
+    setError('');
+    setNameTouched(true);
+    const validationError = validateUsername(name);
+    if (validationError) {
+      return;
+    }
     try {
       const response = await api.post<AuthResponse>('/auth/signup', {
-        name,
-        email,
+        name: name.trim(),
+        email: email.trim(),
         password,
         role,
       });
       if (response.data.pendingApproval) {
         setMessage(
-          'Your administrator application was submitted. Another administrator must approve it before you can sign in.',
+          'Admin account created. Please wait for approval before signing in.',
         );
         return;
       }
@@ -139,10 +152,18 @@ export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
             Your name
             <input
               required
-              minLength={2}
+              minLength={USERNAME_MIN_LENGTH}
+              maxLength={USERNAME_MAX_LENGTH}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              aria-invalid={Boolean(nameError)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError('');
+              }}
+              onBlur={() => setNameTouched(true)}
+              placeholder="e.g. Jane Doe or John Smith Jr."
             />
+            {nameError && <span className="field-error">{nameError}</span>}
           </label>
           <label>
             Email
@@ -172,7 +193,7 @@ export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
             >
               <option value="READER">Read books</option>
               <option value="AUTHOR">Publish books</option>
-              <option value="ADMIN">Manage the platform</option>
+              <option value="ADMIN">Administrator</option>
             </select>
           </label>
           {error && <p className="form-error">{error}</p>}

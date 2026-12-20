@@ -25,19 +25,30 @@ export class AdminController {
   @Get('stats')
   async stats(@Headers('x-user-id') userId?: string) {
     await this.ensureAdmin(userId);
-    const [users, books, pendingBooks, publishedBooks, orders, revenue] =
-      await Promise.all([
-        this.prisma.user.count(),
-        this.prisma.book.count(),
-        this.prisma.book.count({ where: { status: 'PENDING' } }),
-        this.prisma.book.count({ where: { status: 'APPROVED' } }),
-        this.prisma.order.count(),
-        this.prisma.order.aggregate({ _sum: { total: true } }),
-      ]);
+    const [
+      users,
+      books,
+      pendingBooks,
+      pendingAdmins,
+      publishedBooks,
+      orders,
+      revenue,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.book.count(),
+      this.prisma.book.count({ where: { status: 'PENDING' } }),
+      this.prisma.user.count({
+        where: { role: 'ADMIN', accountStatus: 'PENDING' },
+      }),
+      this.prisma.book.count({ where: { status: 'APPROVED' } }),
+      this.prisma.order.count(),
+      this.prisma.order.aggregate({ _sum: { total: true } }),
+    ]);
     return {
       users,
       books,
       pendingBooks,
+      pendingAdmins,
       publishedBooks,
       orders,
       revenue: revenue._sum.total ?? 0,

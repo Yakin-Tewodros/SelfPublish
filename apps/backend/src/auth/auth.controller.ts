@@ -12,6 +12,35 @@ import { PrismaService } from '../prisma/prisma.service.js';
 
 type AccountRole = 'ADMIN' | 'AUTHOR' | 'READER';
 
+const RESERVED_USERNAMES = new Set([
+  'admin',
+  'administrator',
+  'moderator',
+  'root',
+  'system',
+  'support',
+  'selfpublish',
+  'staff',
+  'official',
+]);
+
+const USERNAME_PATTERN =
+  /^[\p{L}\p{N}][\p{L}\p{N}\p{M} .,'_-]*[\p{L}\p{N}\p{M}.]$/u;
+
+export function validateUsername(raw?: string): string | null {
+  const name = raw?.trim() ?? '';
+  if (name.length < 2) return 'Name must be at least 2 characters.';
+  if (name.length > 40) return 'Name must be 40 characters or fewer.';
+  if (/\s{2,}/.test(name)) return 'Name cannot contain consecutive spaces.';
+  if (!USERNAME_PATTERN.test(name)) {
+    return 'Please enter a valid name';
+  }
+  if (RESERVED_USERNAMES.has(name.toLowerCase())) {
+    return 'This name is reserved. Please choose another.';
+  }
+  return null;
+}
+
 function hashPassword(password: string) {
   const salt = randomBytes(16).toString('hex');
   return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
@@ -109,13 +138,13 @@ export class AuthController {
       role?: string;
     },
   ) {
-    const name = body.name?.trim();
+    const name = body.name?.trim() ?? '';
     const email = body.email?.trim().toLowerCase();
     const password = body.password;
     const role: AccountRole =
       body.role === 'AUTHOR' || body.role === 'ADMIN' ? body.role : 'READER';
-    if (!name || name.length < 2)
-      throw new BadRequestException('Name is required');
+    const usernameError = validateUsername(name);
+    if (usernameError) throw new BadRequestException(usernameError);
     if (!email || !email.includes('@'))
       throw new BadRequestException('A valid email is required');
     if (!password || password.length < 4)

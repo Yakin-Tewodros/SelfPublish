@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../services/api';
 import type { User } from '../types';
 import { navigate } from '../utils/navigation';
@@ -9,20 +9,34 @@ export function AdminSection({
   user,
   section,
   onError,
+  onStatsChange,
 }: {
   user: User;
   section: 'queue' | 'users' | 'orders';
   onError: (message: string) => void;
+  onStatsChange?: (stats: Record<string, number>) => void;
 }) {
-  const [pending, setPending] = useState(false);
+  const [pendingBooks, setPendingBooks] = useState(false);
+  const [pendingAdmins, setPendingAdmins] = useState(false);
+  const handleStatsChange = useCallback(
+    (stats: Record<string, number>) => {
+      setPendingBooks((stats.pendingBooks || 0) > 0);
+      setPendingAdmins((stats.pendingAdmins || 0) > 0);
+      onStatsChange?.(stats);
+    },
+    [onStatsChange],
+  );
   useEffect(() => {
     api
       .get<Record<string, number>>('/admin/stats', {
         headers: { 'x-user-id': user.id },
       })
-      .then((response) => setPending((response.data.pendingBooks || 0) > 0))
-      .catch(() => setPending(false));
-  }, [user.id]);
+      .then((response) => handleStatsChange(response.data))
+      .catch(() => {
+        setPendingBooks(false);
+        setPendingAdmins(false);
+      });
+  }, [user.id, handleStatsChange]);
   return (
     <div className="admin-section-shell">
       <aside className="admin-section-nav">
@@ -39,13 +53,14 @@ export function AdminSection({
           onClick={() => navigate('admin', 'queue')}
         >
           Moderation queue
-          {pending && <span className="admin-alert-badge">!</span>}
+          {pendingBooks && <span className="admin-alert-badge">!</span>}
         </button>
         <button
-          className={section === 'users' ? 'active' : ''}
+          className={`overview-nav-button${section === 'users' ? ' active' : ''}`}
           onClick={() => navigate('admin', 'users')}
         >
           Users
+          {pendingAdmins && <span className="admin-alert-badge">!</span>}
         </button>
         <button
           className={section === 'orders' ? 'active' : ''}
@@ -54,7 +69,12 @@ export function AdminSection({
           Orders
         </button>
       </aside>
-      <Admin user={user} section={section} onError={onError} />
+      <Admin
+        user={user}
+        section={section}
+        onError={onError}
+        onStatsChange={handleStatsChange}
+      />
     </div>
   );
 }
@@ -62,9 +82,11 @@ export function AdminSection({
 export function AdminDashboard({
   user,
   onError,
+  onStatsChange,
 }: {
   user: User;
   onError: (message: string) => void;
+  onStatsChange?: (stats: Record<string, number>) => void;
 }) {
   const [stats, setStats] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -72,9 +94,12 @@ export function AdminDashboard({
       .get<Record<string, number>>('/admin/stats', {
         headers: { 'x-user-id': user.id },
       })
-      .then((response) => setStats(response.data))
+      .then((response) => {
+        setStats(response.data);
+        onStatsChange?.(response.data);
+      })
       .catch((e) => onError(errorMessage(e)));
-  }, [user.id, onError]);
+  }, [user.id, onError, onStatsChange]);
   return (
     <main className="page admin-layout" data-section="overview">
       <aside className="admin-sidebar">
@@ -95,7 +120,15 @@ export function AdminDashboard({
             <span className="admin-alert-badge">!</span>
           )}
         </button>
-        <button onClick={() => navigate('admin', 'users')}>Users</button>
+        <button
+          className="overview-nav-button"
+          onClick={() => navigate('admin', 'users')}
+        >
+          Users
+          {(stats.pendingAdmins || 0) > 0 && (
+            <span className="admin-alert-badge">!</span>
+          )}
+        </button>
         <button onClick={() => navigate('admin', 'orders')}>Orders</button>
       </aside>
       <div className="admin-content">

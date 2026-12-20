@@ -295,13 +295,73 @@ em {
   top: 37px;
   font: 13px var(--mono);
 }
-footer {
+footer.site-footer {
   margin-top: auto;
   border-top: 1px solid var(--line);
-  padding: 26px 0;
+  padding: 52px 0 28px;
   display: flex;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 36px;
   color: var(--muted);
+  font-size: 13px;
+}
+.footer-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.8fr) repeat(2, minmax(140px, 1fr));
+  gap: 40px;
+}
+.footer-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+.footer-tagline {
+  margin: 0;
+  max-width: 320px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.footer-column {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.footer-column h3 {
+  margin: 0 0 8px;
+  font: 11px var(--mono);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.footer-column .text-button,
+.footer-email {
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.footer-column .text-button:hover,
+.footer-email:hover {
+  color: var(--ink);
+}
+.footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.footer-bottom-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.footer-bottom-links .text-button {
+  padding: 0;
   font-size: 12px;
 }
 .page-intro {
@@ -472,8 +532,15 @@ label textarea {
     sans-serif;
 }
 .form-error,
-.alert.error {
+.alert.error,
+.field-error {
   color: #a53d2c;
+}
+.field-error {
+  display: block;
+  margin-top: 6px;
+  font: 12px 'Space Grotesk', sans-serif;
+  line-height: 1.4;
 }
 .form-card {
   max-width: 680px;
@@ -562,16 +629,35 @@ label textarea {
   color: inherit;
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  justify-content: space-between;
   transition: background-color 0.2s;
 }
-.library-row:hover,
-.library-row:focus-visible {
+.library-row:hover {
   background: rgba(255, 255, 255, 0.62);
 }
-.library-row:focus-visible {
+.library-book-link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.library-book-link:focus-visible {
   outline: 2px solid var(--green);
-  outline-offset: -2px;
+  outline-offset: 4px;
+}
+.library-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 .library-book-details,
 .submission > div:first-child {
@@ -674,6 +760,31 @@ label textarea {
 .admin-data-panel {
   min-width: 0;
 }
+.admin-user-group + .admin-user-group {
+  margin-top: 32px;
+}
+.admin-user-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.admin-user-group-title h3 {
+  margin: 0;
+  font: 11px var(--mono);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.admin-user-group-title span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-table-empty {
+  color: var(--muted);
+  font-style: italic;
+}
 .admin-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -754,7 +865,7 @@ label textarea {
 .admin-content {
   min-width: 0;
 }
-[data-section='users'] .admin-applications,
+[data-section='queue'] .admin-applications,
 [data-section='users'] .admin-queue-panel,
 [data-section='orders'] .admin-applications,
 [data-section='orders'] .admin-queue-panel {
@@ -988,8 +1099,10 @@ iframe {
     align-items: flex-start;
     flex-wrap: wrap;
   }
-  .library-row .button {
+  .library-actions {
     margin-left: 92px;
+    flex-direction: column;
+    align-items: stretch;
   }
   .detail-grid {
     grid-template-columns: 1fr;
@@ -1015,6 +1128,13 @@ iframe {
     display: inline-block;
     width: auto;
     margin-right: 10px;
+  }
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 28px;
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
   }
   .admin-columns {
     grid-template-columns: 1fr;
@@ -1055,8 +1175,12 @@ iframe {
   .moderation-actions {
     width: 100%;
   }
-  footer {
+  .footer-grid {
+    grid-template-columns: 1fr;
+  }
+  .footer-bottom {
     flex-direction: column;
+    align-items: flex-start;
     gap: 8px;
   }
 }
