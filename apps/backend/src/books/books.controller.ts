@@ -96,6 +96,58 @@ export class BooksController {
     return this.books.createReview(userId, id, body);
   }
 
+  @Patch('books/:id/reviews/:reviewId')
+  updateReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+    @Body() body: { rating?: number; comment?: string },
+  ) {
+    return this.books.updateReview(userId, id, reviewId, body);
+  }
+
+  @Delete('books/:id/reviews/:reviewId')
+  deleteReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+  ) {
+    return this.books.deleteReview(userId, id, reviewId);
+  }
+
+  @Post('books/:id/reviews/:reviewId/replies')
+  addReviewReply(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+    @Body('body') body?: string,
+  ) {
+    return this.books.addReviewReply(userId, id, reviewId, body);
+  }
+
+  @Delete('books/:id/reviews/:reviewId/replies/:replyId')
+  deleteReviewReply(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+    @Param('replyId') replyId: string,
+  ) {
+    return this.books.deleteReviewReply(userId, id, reviewId, replyId);
+  }
+
+  @Get('support/messages')
+  getMySupportMessages(@Headers('x-user-id') userId?: string) {
+    return this.books.getMySupportMessages(userId);
+  }
+
+  @Post('support/messages')
+  sendSupportMessage(
+    @Headers('x-user-id') userId: string | undefined,
+    @Body('body') body?: string,
+  ) {
+    return this.books.sendSupportMessage(userId, body);
+  }
+
   @Get('books/mine')
   getMyBooks(@Headers('x-user-id') userId?: string) {
     return this.books.listMyBooks(userId);

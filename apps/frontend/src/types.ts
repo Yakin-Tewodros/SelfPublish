@@ -16,12 +16,34 @@ export type AdminOrder = {
   reader: { name: string; email: string };
   items: { book: { title: string } }[];
 };
+export type ReviewReply = {
+  id: string;
+  body: string;
+  createdAt: string;
+  user: { id: string; name: string; role: Role };
+};
 export type Review = {
   id: string;
   rating: number;
   comment?: string | null;
   createdAt: string;
-  user: { name: string };
+  user: { id?: string; name: string };
+  replies?: ReviewReply[];
+};
+export type SupportMessage = {
+  id: string;
+  userId: string;
+  senderId: string;
+  body: string;
+  seenByAdmin: boolean;
+  createdAt: string;
+  sender: { id: string; name: string; role: Role };
+};
+export type SupportThreadSummary = {
+  user: { id: string; name: string; email: string; role: Role };
+  lastMessage: SupportMessage;
+  unreadCount: number;
+  totalMessages: number;
 };
 export type Category = { id: string; name: string; slug: string };
 export type Book = {

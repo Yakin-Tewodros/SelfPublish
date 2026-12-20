@@ -4,6 +4,7 @@ import type { User } from '../types';
 import { navigate } from '../utils/navigation';
 import { money } from '../utils/format';
 import { Admin } from './Admin';
+import { AdminMessages } from './AdminMessages';
 
 export function AdminSection({
   user,
@@ -12,21 +13,23 @@ export function AdminSection({
   onStatsChange,
 }: {
   user: User;
-  section: 'queue' | 'users' | 'orders';
+  section: 'queue' | 'users' | 'orders' | 'messages';
   onError: (message: string) => void;
   onStatsChange?: (stats: Record<string, number>) => void;
 }) {
   const [pendingBooks, setPendingBooks] = useState(false);
   const [pendingAdmins, setPendingAdmins] = useState(false);
+  const [unreadMessages, setUnreadMessages] = useState(false);
   const handleStatsChange = useCallback(
     (stats: Record<string, number>) => {
       setPendingBooks((stats.pendingBooks || 0) > 0);
       setPendingAdmins((stats.pendingAdmins || 0) > 0);
+      setUnreadMessages((stats.unreadMessages || 0) > 0);
       onStatsChange?.(stats);
     },
     [onStatsChange],
   );
-  useEffect(() => {
+  const refreshStats = useCallback(() => {
     api
       .get<Record<string, number>>('/admin/stats', {
         headers: { 'x-user-id': user.id },
@@ -35,8 +38,12 @@ export function AdminSection({
       .catch(() => {
         setPendingBooks(false);
         setPendingAdmins(false);
+        setUnreadMessages(false);
       });
   }, [user.id, handleStatsChange]);
+  useEffect(() => {
+    refreshStats();
+  }, [refreshStats]);
   return (
     <div className="admin-section-shell">
       <aside className="admin-section-nav">
@@ -68,13 +75,28 @@ export function AdminSection({
         >
           Orders
         </button>
+        <button
+          className={`overview-nav-button${section === 'messages' ? ' active' : ''}`}
+          onClick={() => navigate('admin', 'messages')}
+        >
+          Messages
+          {unreadMessages && <span className="admin-alert-badge">!</span>}
+        </button>
       </aside>
-      <Admin
-        user={user}
-        section={section}
-        onError={onError}
-        onStatsChange={handleStatsChange}
-      />
+      {section === 'messages' ? (
+        <AdminMessages
+          user={user}
+          onError={onError}
+          onStatsRefresh={refreshStats}
+        />
+      ) : (
+        <Admin
+          user={user}
+          section={section}
+          onError={onError}
+          onStatsChange={handleStatsChange}
+        />
+      )}
     </div>
   );
 }
@@ -130,6 +152,15 @@ export function AdminDashboard({
           )}
         </button>
         <button onClick={() => navigate('admin', 'orders')}>Orders</button>
+        <button
+          className="overview-nav-button"
+          onClick={() => navigate('admin', 'messages')}
+        >
+          Messages
+          {(stats.unreadMessages || 0) > 0 && (
+            <span className="admin-alert-badge">!</span>
+          )}
+        </button>
       </aside>
       <div className="admin-content">
         <div className="page-intro compact">

@@ -1,6 +1,6 @@
 import type { View } from '../types';
 
-const adminSections = new Set(['queue', 'users', 'orders']);
+const adminSections = new Set(['queue', 'users', 'orders', 'messages']);
 
 export function routePath(view: View, id?: string): string {
   switch (view) {

@@ -13,6 +13,7 @@ import { Reader } from './pages/Reader';
 import { AdminDashboard, AdminSection } from './pages/AdminShell';
 import { AuthorStudio } from './pages/AuthorStudio';
 import { AuthorProfilePage, AuthorsList } from './pages/Authors';
+import { Contact } from './pages/Contact';
 import { Browse, Home } from './pages/Catalog';
 import { BookDetail } from './pages/BookDetail';
 import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
@@ -169,7 +170,10 @@ function App() {
   const handleAdminStatsChange = useCallback(
     (stats: Record<string, number>) => {
       setAdminNeedsAttention(
-        (stats.pendingBooks || 0) + (stats.pendingAdmins || 0) > 0,
+        (stats.pendingBooks || 0) +
+          (stats.pendingAdmins || 0) +
+          (stats.unreadMessages || 0) >
+          0,
       );
     },
     [],
@@ -410,7 +414,8 @@ function App() {
       ) : route.view === 'admin' && user ? (
         route.id === 'queue' ||
         route.id === 'users' ||
-        route.id === 'orders' ? (
+        route.id === 'orders' ||
+        route.id === 'messages' ? (
           <AdminSection
             user={user}
             section={route.id}
@@ -427,12 +432,7 @@ function App() {
       ) : route.view === 'read' && user && route.id ? (
         <Reader user={user} bookId={route.id} onError={setError} />
       ) : route.view === 'contact' ? (
-        <InfoPage title="Contact us" eyebrow="GET IN TOUCH">
-          <p>
-            Questions about a book, account, or purchase? Email us at{' '}
-            <a href="mailto:hello@selfpublish.test">hello@selfpublish.test</a>.
-          </p>
-        </InfoPage>
+        <Contact user={user} onError={setError} />
       ) : route.view === 'tos' ? (
         <InfoPage title="Terms of service" eyebrow="THE AGREEMENT">
           <p>

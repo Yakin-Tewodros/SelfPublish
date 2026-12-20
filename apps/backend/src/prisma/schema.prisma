@@ -23,6 +23,9 @@ model User {
   orders          Order[]
   readingProgress ReadingProgress[]
   reviews         Review[]
+  reviewReplies   ReviewReply[]
+  supportMessages SupportMessage[] @relation("SupportThreadUser")
+  sentSupport     SupportMessage[] @relation("SupportSender")
   sessions        Session[]
   paymentAttempts PaymentAttempt[]
 
@@ -157,17 +160,44 @@ model ReadingProgress {
 }
 
 model Review {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   userId    String
   bookId    String
   rating    Int
   comment   String?
-  createdAt DateTime @default(now())
-  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+  book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replies   ReviewReply[]
 
   @@unique([userId, bookId])
   @@index([bookId, createdAt])
+}
+
+model ReviewReply {
+  id        String   @id @default(cuid())
+  reviewId  String
+  userId    String
+  body      String
+  createdAt DateTime @default(now())
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, createdAt])
+}
+
+model SupportMessage {
+  id          String   @id @default(cuid())
+  userId      String
+  senderId    String
+  body        String
+  seenByAdmin Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  user        User     @relation("SupportThreadUser", fields: [userId], references: [id], onDelete: Cascade)
+  sender      User     @relation("SupportSender", fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([seenByAdmin])
 }
 
 enum Role {

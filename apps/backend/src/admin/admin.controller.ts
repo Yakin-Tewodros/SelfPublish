@@ -7,6 +7,7 @@ import {
   Headers,
   Param,
   Patch,
+  Post,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -31,6 +32,7 @@ export class AdminController {
       books,
       pendingBooks,
       pendingAdmins,
+      unreadMessages,
       publishedBooks,
       orders,
       revenue,
@@ -41,6 +43,7 @@ export class AdminController {
       this.prisma.user.count({
         where: { role: 'ADMIN', accountStatus: 'PENDING' },
       }),
+      this.prisma.supportMessage.count({ where: { seenByAdmin: false } }),
       this.prisma.book.count({ where: { status: 'APPROVED' } }),
       this.prisma.order.count(),
       this.prisma.order.aggregate({ _sum: { total: true } }),
@@ -50,6 +53,7 @@ export class AdminController {
       books,
       pendingBooks,
       pendingAdmins,
+      unreadMessages,
       publishedBooks,
       orders,
       revenue: revenue._sum.total ?? 0,
@@ -212,6 +216,85 @@ export class AdminController {
         role: true,
         accountStatus: true,
       },
+    });
+  }
+
+  @Get('messages')
+  async supportThreads(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    const messages = await this.prisma.supportMessage.findMany({
+      include: {
+        user: { select: { id: true, name: true, email: true, role: true } },
+        sender: { select: { id: true, name: true, role: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const threads = new Map<
+      string,
+      {
+        user: { id: string; name: string; email: string; role: string };
+        lastMessage: (typeof messages)[number];
+        unreadCount: number;
+        totalMessages: number;
+      }
+    >();
+    for (const msg of messages) {
+      const existing = threads.get(msg.userId);
+      if (!existing) {
+        threads.set(msg.userId, {
+          user: msg.user,
+          lastMessage: msg,
+          unreadCount: msg.seenByAdmin ? 0 : 1,
+          totalMessages: 1,
+        });
+      } else {
+        existing.totalMessages += 1;
+        if (!msg.seenByAdmin) existing.unreadCount += 1;
+      }
+    }
+    return Array.from(threads.values());
+  }
+
+  @Get('messages/:threadUserId')
+  async supportThread(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('threadUserId') threadUserId: string,
+  ) {
+    await this.ensureAdmin(userId);
+    await this.prisma.supportMessage.updateMany({
+      where: { userId: threadUserId, seenByAdmin: false },
+      data: { seenByAdmin: true },
+    });
+    return this.prisma.supportMessage.findMany({
+      where: { userId: threadUserId },
+      include: { sender: { select: { id: true, name: true, role: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  @Post('messages/:threadUserId')
+  async replySupport(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('threadUserId') threadUserId: string,
+    @Body('body') bodyText?: string,
+  ) {
+    const admin = await this.ensureAdmin(userId);
+    const body = typeof bodyText === 'string' ? bodyText.trim() : '';
+    if (!body) throw new BadRequestException('Message cannot be empty');
+    if (body.length > 2000)
+      throw new BadRequestException('Message must be 2000 characters or fewer');
+    await this.prisma.supportMessage.updateMany({
+      where: { userId: threadUserId, seenByAdmin: false },
+      data: { seenByAdmin: true },
+    });
+    return this.prisma.supportMessage.create({
+      data: {
+        userId: threadUserId,
+        senderId: admin.id,
+        body,
+        seenByAdmin: true,
+      },
+      include: { sender: { select: { id: true, name: true, role: true } } },
     });
   }
 

@@ -262,7 +262,13 @@ export class BooksService {
         author: { select: { id: true, name: true } },
         category: true,
         reviews: {
-          include: { user: { select: { name: true } } },
+          include: {
+            user: { select: { id: true, name: true } },
+            replies: {
+              include: { user: { select: { id: true, name: true, role: true } } },
+              orderBy: { createdAt: 'asc' },
+            },
+          },
           orderBy: { createdAt: 'desc' },
         },
       },
@@ -296,7 +302,128 @@ export class BooksService {
         comment: body.comment?.trim() || null,
       },
       update: { rating, comment: body.comment?.trim() || null },
-      include: { user: { select: { name: true } } },
+      include: {
+        user: { select: { id: true, name: true } },
+        replies: {
+          include: { user: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+  }
+
+  async updateReview(
+    userId: string | undefined,
+    bookId: string,
+    reviewId: string,
+    body: { rating?: number; comment?: string },
+  ) {
+    const user = await this.requireUser(userId);
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, bookId },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+    if (review.userId !== user.id)
+      throw new ForbiddenException('You can only edit your own review');
+    const rating = Math.floor(Number(body.rating ?? review.rating));
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5)
+      throw new BadRequestException('Rating must be between 1 and 5');
+    return this.prisma.review.update({
+      where: { id: review.id },
+      data: {
+        rating,
+        comment:
+          body.comment !== undefined
+            ? body.comment.trim() || null
+            : review.comment,
+      },
+      include: {
+        user: { select: { id: true, name: true } },
+        replies: {
+          include: { user: { select: { id: true, name: true, role: true } } },
+          orderBy: { createdAt: 'asc' },
+        },
+      },
+    });
+  }
+
+  async deleteReview(
+    userId: string | undefined,
+    bookId: string,
+    reviewId: string,
+  ) {
+    const user = await this.requireUser(userId);
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, bookId },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+    if (review.userId !== user.id && user.role !== 'ADMIN')
+      throw new ForbiddenException('You can only delete your own review');
+    await this.prisma.review.delete({ where: { id: review.id } });
+    return { success: true };
+  }
+
+  async addReviewReply(
+    userId: string | undefined,
+    bookId: string,
+    reviewId: string,
+    bodyText?: string,
+  ) {
+    const user = await this.requireUser(userId);
+    const body = typeof bodyText === 'string' ? bodyText.trim() : '';
+    if (!body) throw new BadRequestException('Reply text is required');
+    if (body.length > 1000)
+      throw new BadRequestException('Reply must be 1000 characters or fewer');
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, bookId },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+    return this.prisma.reviewReply.create({
+      data: { reviewId: review.id, userId: user.id, body },
+      include: { user: { select: { id: true, name: true, role: true } } },
+    });
+  }
+
+  async deleteReviewReply(
+    userId: string | undefined,
+    bookId: string,
+    reviewId: string,
+    replyId: string,
+  ) {
+    const user = await this.requireUser(userId);
+    const reply = await this.prisma.reviewReply.findFirst({
+      where: { id: replyId, reviewId, review: { bookId } },
+    });
+    if (!reply) throw new NotFoundException('Reply not found');
+    if (reply.userId !== user.id && user.role !== 'ADMIN')
+      throw new ForbiddenException('You can only delete your own reply');
+    await this.prisma.reviewReply.delete({ where: { id: reply.id } });
+    return { success: true };
+  }
+
+  async getMySupportMessages(userId?: string) {
+    const user = await this.requireUser(userId);
+    return this.prisma.supportMessage.findMany({
+      where: { userId: user.id },
+      include: { sender: { select: { id: true, name: true, role: true } } },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async sendSupportMessage(userId: string | undefined, bodyText?: string) {
+    const user = await this.requireUser(userId);
+    const body = typeof bodyText === 'string' ? bodyText.trim() : '';
+    if (!body) throw new BadRequestException('Message cannot be empty');
+    if (body.length > 2000)
+      throw new BadRequestException('Message must be 2000 characters or fewer');
+    return this.prisma.supportMessage.create({
+      data: {
+        userId: user.id,
+        senderId: user.id,
+        body,
+        seenByAdmin: false,
+      },
+      include: { sender: { select: { id: true, name: true, role: true } } },
     });
   }
 
