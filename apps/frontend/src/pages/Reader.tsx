@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, MouseEvent } from 'react';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
 import { api, errorMessage } from '../services/api';
 import type { Book, User } from '../types';
@@ -161,95 +161,182 @@ export function Reader({
     goTo(Number(pageInput));
   }
 
+  function handlePageClick(e: MouseEvent<HTMLDivElement>) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const clickX = e.clientX - rect.left;
+    if (clickX < rect.width / 2) {
+      if (page > 1) goTo(page - 1);
+    } else if (!totalPages || page < totalPages) {
+      goTo(page + 1);
+    }
+  }
+
+  const progressPercent = totalPages
+    ? Math.min(100, Math.round((page / totalPages) * 100))
+    : 0;
+
   return (
     <main className="reader-page">
-      <div className="reader-toolbar">
-        <button
-          className="back-link"
-          onClick={() =>
-            isAdminPreview ? navigate('admin', 'queue') : navigate('library')
-          }
-        >
-          ← Back to {isAdminPreview ? 'admin queue' : 'library'}
-        </button>
-        {/* <div> */}
-        {/* <p className="eyebrow">
-            {isAdminPreview ? 'ADMIN PREVIEW' : 'NOW READING'}
-          </p> */}
-        <h1>{bookTitle}</h1>
-        {/* </div> */}
-        <form className="reader-controls" onSubmit={submitPage}>
+      <header className="reader-header">
+        <div className="reader-toolbar">
           <button
-            type="button"
-            className="button ghost small"
-            disabled={page <= 1}
-            onClick={() => goTo(page - 1)}
+            className="reader-back-button"
+            onClick={() =>
+              isAdminPreview ? navigate('admin', 'queue') : navigate('library')
+            }
           >
-            ←
+            <span aria-hidden="true">←</span>{' '}
+            <span>{isAdminPreview ? 'Queue' : 'Library'}</span>
           </button>
-          <label>
-            Page{' '}
-            <input
-              type="number"
-              min="1"
-              max={totalPages || undefined}
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value)}
-              aria-label="Go to page"
+          <div className="reader-title-group">
+            <h1 title={bookTitle}>{bookTitle || 'Loading…'}</h1>
+            {totalPages > 0 && (
+              <span className="reader-meta">
+                {isAdminPreview ? 'Admin preview · ' : ''}
+                {progressPercent}% complete
+              </span>
+            )}
+          </div>
+          <form className="reader-controls" onSubmit={submitPage}>
+            <div className="reader-control-group">
+              <button
+                type="button"
+                className="reader-icon-button reader-nav-desktop"
+                disabled={page <= 1}
+                onClick={() => goTo(page - 1)}
+                aria-label="Previous page"
+              >
+                ←
+              </button>
+              <label className="reader-page-field">
+                <span className="reader-page-label">Page</span>
+                <input
+                  type="number"
+                  min="1"
+                  max={totalPages || undefined}
+                  value={pageInput}
+                  onChange={(e) => setPageInput(e.target.value)}
+                  aria-label="Go to page"
+                />
+              </label>
+              <span className="reader-page-total">
+                {totalPages ? `/ ${totalPages}` : ''}
+              </span>
+              <button
+                type="button"
+                className="reader-icon-button reader-nav-desktop"
+                disabled={Boolean(totalPages) && page >= totalPages}
+                onClick={() => goTo(page + 1)}
+                aria-label="Next page"
+              >
+                →
+              </button>
+              <button type="submit" className="reader-go-button">
+                Go
+              </button>
+            </div>
+            <div
+              className="reader-control-group zoom-controls"
+              aria-label="Zoom controls"
+            >
+              <button
+                type="button"
+                className="reader-icon-button"
+                aria-label="Zoom out"
+                disabled={zoom <= 0.8}
+                onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
+              >
+                −
+              </button>
+              <span className="zoom-value">
+                {Math.round((zoom / 1.35) * 100)}%
+              </span>
+              <button
+                type="button"
+                className="reader-icon-button"
+                aria-label="Zoom in"
+                disabled={zoom >= 2.4}
+                onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
+              >
+                +
+              </button>
+            </div>
+          </form>
+        </div>
+        {totalPages > 0 && (
+          <div
+            className="reader-progress-track"
+            role="progressbar"
+            aria-valuenow={page}
+            aria-valuemin={1}
+            aria-valuemax={totalPages}
+            aria-label="Reading progress"
+          >
+            <div
+              className="reader-progress-fill"
+              style={{ width: `${progressPercent}%` }}
             />
-          </label>
-          <span>{totalPages ? `of ${totalPages}` : ''}</span>
-          <button
-            type="button"
-            className="button ghost small"
-            disabled={Boolean(totalPages) && page >= totalPages}
-            onClick={() => goTo(page + 1)}
-          >
-            →
-          </button>
-          <button type="submit" className="button dark small">
-            Go
-          </button>
-          <div className="zoom-controls" aria-label="Zoom controls">
+          </div>
+        )}
+      </header>
+      {url ? (
+        <>
+          <div className="pdf-reader">
+            <div
+              className="pdf-page-stage"
+              onClick={handlePageClick}
+              role="presentation"
+            >
+              {page > 1 && (
+                <span className="page-turn-hint prev" aria-hidden="true">
+                  &larr;
+                </span>
+              )}
+              <PdfReaderCanvas
+                key={zoom}
+                url={url}
+                page={page}
+                scale={zoom}
+                onTotalPages={setTotalPages}
+                onError={onError}
+              />
+              {(!totalPages || page < totalPages) && (
+                <span className="page-turn-hint next" aria-hidden="true">
+                  &rarr;
+                </span>
+              )}
+            </div>
+          </div>
+          <nav className="reader-mobile-nav" aria-label="Page navigation">
             <button
               type="button"
-              className="button ghost small"
-              aria-label="Zoom out"
-              disabled={zoom <= 0.8}
-              onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
+              className="button ghost"
+              disabled={page <= 1}
+              onClick={() => goTo(page - 1)}
+              aria-label="Previous page"
             >
-              −
+              ←
             </button>
-            <span className="zoom-value">
-              {Math.round((zoom / 1.35) * 100)}%
+            <span className="reader-mobile-count">
+              {totalPages ? `${page} / ${totalPages}` : page}
             </span>
             <button
               type="button"
-              className="button ghost small"
-              aria-label="Zoom in"
-              disabled={zoom >= 2.4}
-              onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
+              className="button ghost"
+              disabled={Boolean(totalPages) && page >= totalPages}
+              onClick={() => goTo(page + 1)}
+              aria-label="Next page"
             >
-              +
+              →
             </button>
-          </div>
-        </form>
-      </div>
-      {url ? (
-        <div className="pdf-reader">
-          <PdfReaderCanvas
-            key={zoom}
-            url={url}
-            page={page}
-            scale={zoom}
-            onTotalPages={setTotalPages}
-            onError={onError}
-          />
-        </div>
+          </nav>
+        </>
       ) : (
         <div className="reader-loading">
-          <div className="loader" />
-          Opening your book…
+          <div className="reader-loading-inner">
+            <div className="loader" />
+            <span>Opening your book…</span>
+          </div>
         </div>
       )}
     </main>
