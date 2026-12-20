@@ -53,7 +53,16 @@ export type AuthorProfile = {
   createdAt: string;
   books: Book[];
 };
-export type LibraryItem = { book: Book; purchasedAt: string };
+export type ReadingProgressInfo = {
+  pageNumber: number;
+  totalPages?: number | null;
+  updatedAt: string;
+};
+export type LibraryItem = {
+  book: Book;
+  purchasedAt: string;
+  progress?: ReadingProgressInfo | null;
+};
 export type View =
   | 'home'
   | 'browse'

@@ -752,17 +752,42 @@ export class BooksService {
     const user = await this.requireUser(userId);
     if (user.role !== 'READER' && user.role !== 'AUTHOR')
       throw new ForbiddenException('Reader or author account required');
-    return this.prisma.libraryItem.findMany({
-      where: { userId: user.id },
-      include: {
-        book: {
-          include: {
-            author: { select: { id: true, name: true } },
-            category: true,
+    const [items, progresses] = await Promise.all([
+      this.prisma.libraryItem.findMany({
+        where: { userId: user.id },
+        include: {
+          book: {
+            include: {
+              author: { select: { id: true, name: true } },
+              category: true,
+            },
           },
         },
-      },
-      orderBy: { purchasedAt: 'desc' },
+        orderBy: { purchasedAt: 'desc' },
+      }),
+      this.prisma.readingProgress.findMany({
+        where: { userId: user.id },
+        select: {
+          bookId: true,
+          pageNumber: true,
+          totalPages: true,
+          updatedAt: true,
+        },
+      }),
+    ]);
+    const progressByBook = new Map(progresses.map((p) => [p.bookId, p]));
+    return items.map((item) => {
+      const progress = progressByBook.get(item.bookId);
+      return {
+        ...item,
+        progress: progress
+          ? {
+              pageNumber: progress.pageNumber,
+              totalPages: progress.totalPages,
+              updatedAt: progress.updatedAt,
+            }
+          : null,
+      };
     });
   }
 
@@ -810,19 +835,32 @@ export class BooksService {
     userId: string | undefined,
     bookId: string,
     pageValue: number,
+    totalPagesValue?: number,
   ) {
     const user = await this.requireUser(userId);
     const pageNumber = Math.max(1, Math.floor(Number(pageValue)));
     if (!Number.isFinite(pageNumber))
       throw new BadRequestException('Invalid page number');
+    const parsedTotal =
+      totalPagesValue !== undefined ? Math.floor(Number(totalPagesValue)) : NaN;
+    const totalPages =
+      Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : undefined;
     const item = await this.prisma.libraryItem.findUnique({
       where: { userId_bookId: { userId: user.id, bookId } },
     });
     if (!item) throw new ForbiddenException('Book is not in your library');
     return this.prisma.readingProgress.upsert({
       where: { userId_bookId: { userId: user.id, bookId } },
-      create: { userId: user.id, bookId, pageNumber },
-      update: { pageNumber },
+      create: {
+        userId: user.id,
+        bookId,
+        pageNumber,
+        ...(totalPages ? { totalPages } : {}),
+      },
+      update: {
+        pageNumber,
+        ...(totalPages ? { totalPages } : {}),
+      },
     });
   }
 }

@@ -114,19 +114,33 @@ export function Reader({
   }, [bookId, user.id, isAdminPreview, onError]);
 
   const save = useCallback(
-    async (nextPage: number) => {
+    async (nextPage: number, nextTotal?: number) => {
       if (isAdminPreview) return;
+      const total = nextTotal ?? totalPages;
       try {
         await api.post(
           `/library/${bookId}/progress`,
-          { pageNumber: nextPage },
+          {
+            pageNumber: nextPage,
+            ...(total > 0 ? { totalPages: total } : {}),
+          },
           { headers: { 'x-user-id': user.id } },
         );
       } catch (e) {
         onError(errorMessage(e));
       }
     },
-    [bookId, isAdminPreview, onError, user.id],
+    [bookId, isAdminPreview, onError, totalPages, user.id],
+  );
+
+  const handleTotalPages = useCallback(
+    (total: number) => {
+      setTotalPages(total);
+      if (total > 0 && !isAdminPreview) {
+        void save(page, total);
+      }
+    },
+    [isAdminPreview, page, save],
   );
 
   const goTo = useCallback(
@@ -297,7 +311,7 @@ export function Reader({
                 url={url}
                 page={page}
                 scale={zoom}
-                onTotalPages={setTotalPages}
+                onTotalPages={handleTotalPages}
                 onError={onError}
               />
               {(!totalPages || page < totalPages) && (

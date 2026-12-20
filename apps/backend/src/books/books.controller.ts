@@ -235,8 +235,13 @@ export class BooksController {
   saveProgress(
     @Headers('x-user-id') userId: string | undefined,
     @Param('bookId') bookId: string,
-    @Body('pageNumber') pageNumber: number,
+    @Body() body: { pageNumber: number; totalPages?: number },
   ) {
-    return this.books.saveProgress(userId, bookId, pageNumber);
+    return this.books.saveProgress(
+      userId,
+      bookId,
+      body.pageNumber,
+      body.totalPages,
+    );
   }
 }
