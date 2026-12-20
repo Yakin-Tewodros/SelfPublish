@@ -39,10 +39,26 @@ export type Book = {
   rejectionSeen?: boolean;
   reviews?: Review[];
 };
+export type AuthorSummary = {
+  id: string;
+  name: string;
+  bio?: string | null;
+  createdAt: string;
+  bookCount: number;
+};
+export type AuthorProfile = {
+  id: string;
+  name: string;
+  bio?: string | null;
+  createdAt: string;
+  books: Book[];
+};
 export type LibraryItem = { book: Book; purchasedAt: string };
 export type View =
   | 'home'
   | 'browse'
+  | 'authors'
+  | 'authorProfile'
   | 'detail'
   | 'login'
   | 'signup'

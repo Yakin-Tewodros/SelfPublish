@@ -34,6 +34,29 @@ export class BooksController {
     return this.books.listCategories();
   }
 
+  @Get('authors')
+  getAuthors() {
+    return this.books.listAuthors();
+  }
+
+  @Get('authors/me/profile')
+  getMyAuthorProfile(@Headers('x-user-id') userId?: string) {
+    return this.books.getMyAuthorProfile(userId);
+  }
+
+  @Patch('authors/me/bio')
+  updateAuthorBio(
+    @Headers('x-user-id') userId: string | undefined,
+    @Body('bio') bio?: string,
+  ) {
+    return this.books.updateAuthorBio(userId, bio);
+  }
+
+  @Get('authors/:id')
+  getAuthorProfile(@Param('id') id: string) {
+    return this.books.getAuthorProfile(id);
+  }
+
   @Get('books')
   getBooks(
     @Query('search') search?: string,

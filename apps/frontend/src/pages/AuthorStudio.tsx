@@ -20,6 +20,9 @@ export function AuthorStudio({
 }) {
   const [books, setBooks] = useState<Book[]>([]);
   const [stats, setStats] = useState({ sales: 0, earnings: 0 });
+  const [bio, setBio] = useState('');
+  const [bioSaved, setBioSaved] = useState(false);
+  const [savingBio, setSavingBio] = useState(false);
   const [editing, setEditing] = useState<Book | null>(null);
   const [saving, setSaving] = useState(false);
   const load = useCallback(
@@ -33,10 +36,14 @@ export function AuthorStudio({
         }>('/books/stats', {
           headers: { 'x-user-id': user.id },
         }),
+        api.get<{ bio?: string | null }>('/authors/me/profile', {
+          headers: { 'x-user-id': user.id },
+        }),
       ])
-        .then(([bookResponse, statsResponse]) => {
+        .then(([bookResponse, statsResponse, profileResponse]) => {
           setBooks(bookResponse.data);
           setStats(statsResponse.data);
+          setBio(profileResponse.data.bio || '');
           if ((statsResponse.data.unseenRejections || 0) > 0) {
             void api
               .post(
@@ -113,6 +120,24 @@ export function AuthorStudio({
       setSaving(false);
     }
   }
+  async function saveBio(e: FormEvent) {
+    e.preventDefault();
+    setSavingBio(true);
+    setBioSaved(false);
+    try {
+      const response = await api.patch<{ bio?: string | null }>(
+        '/authors/me/bio',
+        { bio },
+        { headers: { 'x-user-id': user.id } },
+      );
+      setBio(response.data.bio || '');
+      setBioSaved(true);
+    } catch (err) {
+      onError(errorMessage(err));
+    } finally {
+      setSavingBio(false);
+    }
+  }
   async function deleteBook(book: Book) {
     if (!window.confirm(`Delete “${book.title}”?`)) return;
     try {
@@ -150,6 +175,52 @@ export function AuthorStudio({
           <span>EARNED SO FAR</span>
           <strong>{money(stats.earnings)}</strong>
         </div>
+      </div>
+      <div className="panel author-bio-panel">
+        <div className="panel-title">
+          <div>
+            <h2>Author profile</h2>
+            <p className="panel-subtitle">
+              Shown on your public author page. Leave blank to use the default
+              intro.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="button ghost small"
+            onClick={() => navigate('authorProfile', user.id)}
+          >
+            View public profile →
+          </button>
+        </div>
+        <form className="author-bio-form" onSubmit={saveBio}>
+          <label>
+            About you
+            <textarea
+              rows={3}
+              maxLength={500}
+              value={bio}
+              onChange={(e) => {
+                setBio(e.target.value);
+                if (bioSaved) setBioSaved(false);
+              }}
+              placeholder="Write a short note about yourself and what you write…"
+            />
+          </label>
+          <div className="author-bio-actions">
+            <span className="author-bio-count">{bio.length} / 500</span>
+            <div className="author-bio-buttons">
+              {bioSaved && <span className="author-bio-saved">Saved</span>}
+              <button
+                type="submit"
+                className="button dark small"
+                disabled={savingBio}
+              >
+                {savingBio ? 'Saving…' : 'Save bio'}
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
       <div className="panel">
         <div className="panel-title">

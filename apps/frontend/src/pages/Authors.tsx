@@ -1,0 +1,221 @@
+import { useEffect, useState } from 'react';
+import { api, errorMessage } from '../services/api';
+import { BookCard } from '../components/BookCard';
+import { Empty } from '../components/Content';
+import type { AuthorProfile, AuthorSummary, User } from '../types';
+import { navigate } from '../utils/navigation';
+import { setPageMetadata } from '../utils/seo';
+
+const DEFAULT_AUTHOR_BIO =
+  'This author is an independent voice on SelfPublish and hasn’t written a bio yet.';
+
+export function AuthorsList({
+  onError,
+}: {
+  onError: (message: string) => void;
+}) {
+  const [authors, setAuthors] = useState<AuthorSummary[]>([]);
+  const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get<AuthorSummary[]>('/authors')
+      .then((response) => setAuthors(response.data))
+      .catch((err) => onError(errorMessage(err, 'Could not load authors.')))
+      .finally(() => setLoading(false));
+  }, [onError]);
+
+  const query = search.trim().toLowerCase();
+  const visible = authors.filter(
+    (author) =>
+      !query ||
+      author.name.toLowerCase().includes(query) ||
+      (author.bio || '').toLowerCase().includes(query),
+  );
+
+  return (
+    <main className="page">
+      <div className="browse-header">
+        <div className="page-intro compact">
+          <p className="eyebrow">THE WRITERS</p>
+          <h1>
+            Independent <em>authors.</em>
+          </h1>
+          <p>Browse profiles and explore every book they have published.</p>
+        </div>
+        <div className="authors-search-wrap">
+          <input
+            type="search"
+            aria-label="Search authors"
+            placeholder="Search authors by name or bio…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="centered">
+          <div className="loader" />
+          Loading authors…
+        </div>
+      ) : visible.length ? (
+        <div className="authors-grid">
+          {visible.map((author) => (
+            <button
+              type="button"
+              className="author-card"
+              key={author.id}
+              onClick={() => navigate('authorProfile', author.id)}
+            >
+              <div className="author-card-top">
+                <span className="author-avatar" aria-hidden="true">
+                  {author.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div>
+                  <h2>{author.name}</h2>
+                  <span className="author-book-count">
+                    {author.bookCount}{' '}
+                    {author.bookCount === 1 ? 'book' : 'books'}
+                  </span>
+                </div>
+              </div>
+              <p
+                className={`author-card-bio${author.bio ? '' : ' is-default'}`}
+              >
+                {author.bio || DEFAULT_AUTHOR_BIO}
+              </p>
+              <span className="author-card-link">View profile →</span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Empty
+          text={
+            authors.length
+              ? 'No authors match your search.'
+              : 'No authors have published profiles yet.'
+          }
+        />
+      )}
+    </main>
+  );
+}
+
+export function AuthorProfilePage({
+  authorId,
+  user,
+  ownedBookIds,
+  onError,
+}: {
+  authorId: string;
+  user: User | null;
+  ownedBookIds: string[];
+  onError: (message: string) => void;
+}) {
+  const [profile, setProfile] = useState<AuthorProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    api
+      .get<AuthorProfile>(`/authors/${authorId}`)
+      .then((response) => setProfile(response.data))
+      .catch((err) => onError(errorMessage(err, 'Author not found.')))
+      .finally(() => setLoading(false));
+  }, [authorId, onError]);
+
+  useEffect(() => {
+    if (!profile) return;
+    setPageMetadata(
+      `${profile.name} | Authors | SelfPublish`,
+      (profile.bio || DEFAULT_AUTHOR_BIO).slice(0, 160),
+    );
+  }, [profile]);
+
+  if (loading) {
+    return (
+      <main className="page centered">
+        <div className="loader" />
+        Loading author…
+      </main>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <main className="page">
+        <Empty text="We couldn't find this author profile." />
+        <button className="button dark" onClick={() => navigate('authors')}>
+          Browse authors
+        </button>
+      </main>
+    );
+  }
+
+  const isSelf = user?.id === profile.id;
+
+  return (
+    <main className="page">
+      <button className="back-link" onClick={() => navigate('authors')}>
+        ← Back to authors
+      </button>
+
+      <section className="author-profile-hero">
+        <span className="author-avatar author-avatar-lg" aria-hidden="true">
+          {profile.name.slice(0, 1).toUpperCase()}
+        </span>
+        <div className="author-profile-copy">
+          <p className="eyebrow">
+            AUTHOR · {profile.books.length}{' '}
+            {profile.books.length === 1 ? 'BOOK' : 'BOOKS'} · JOINED{' '}
+            {new Date(profile.createdAt).toLocaleDateString()}
+          </p>
+          <h1>{profile.name}</h1>
+          <p
+            className={`author-profile-bio${profile.bio ? '' : ' is-default'}`}
+          >
+            {profile.bio || DEFAULT_AUTHOR_BIO}
+          </p>
+          {isSelf && (
+            <button
+              type="button"
+              className="button ghost small"
+              onClick={() => navigate('author')}
+            >
+              Edit bio in Author studio
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="author-books-section">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">PUBLISHED SHELF</p>
+            <h2>Books by {profile.name}</h2>
+          </div>
+        </div>
+        {profile.books.length ? (
+          <div className="book-grid browse-grid">
+            {profile.books.map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                user={user}
+                owned={
+                  user?.role === 'ADMIN' ||
+                  ownedBookIds.includes(book.id) ||
+                  (user?.role === 'AUTHOR' && book.author.id === user.id)
+                }
+                onError={onError}
+              />
+            ))}
+          </div>
+        ) : (
+          <Empty text="This author hasn't published any books yet." />
+        )}
+      </section>
+    </main>
+  );
+}

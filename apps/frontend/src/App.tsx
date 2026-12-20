@@ -8,6 +8,7 @@ import { Login, Signup } from './pages/Auth';
 import { Reader } from './pages/Reader';
 import { AdminDashboard, AdminSection } from './pages/AdminShell';
 import { AuthorStudio } from './pages/AuthorStudio';
+import { AuthorProfilePage, AuthorsList } from './pages/Authors';
 import { Browse, Home } from './pages/Catalog';
 import { BookDetail } from './pages/BookDetail';
 import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
@@ -67,6 +68,15 @@ function App() {
         title: 'Browse books | SelfPublish',
         description:
           'Browse and discover books from independent authors on SelfPublish.',
+      },
+      authors: {
+        title: 'Authors | SelfPublish',
+        description:
+          'Browse independent author profiles and discover their published books.',
+      },
+      authorProfile: {
+        title: 'Author profile | SelfPublish',
+        description: 'Explore this author’s biography and published books.',
       },
       detail: {
         title: 'Book details | SelfPublish',
@@ -273,6 +283,16 @@ function App() {
           >
             Browse
           </button>
+          <button
+            className={
+              route.view === 'authors' || route.view === 'authorProfile'
+                ? 'active'
+                : ''
+            }
+            onClick={() => navigate('authors')}
+          >
+            Authors
+          </button>
           {(user?.role === 'READER' || user?.role === 'AUTHOR') && (
             <button
               className={route.view === 'library' ? 'active' : ''}
@@ -348,6 +368,15 @@ function App() {
         <Browse
           books={books}
           categories={categories}
+          user={user}
+          ownedBookIds={ownedBookIds}
+          onError={setError}
+        />
+      ) : route.view === 'authors' ? (
+        <AuthorsList onError={setError} />
+      ) : route.view === 'authorProfile' && route.id ? (
+        <AuthorProfilePage
+          authorId={route.id}
           user={user}
           ownedBookIds={ownedBookIds}
           onError={setError}

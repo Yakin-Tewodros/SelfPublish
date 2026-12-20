@@ -131,7 +131,17 @@ export function BookDetail({
         <div className="detail-copy">
           <p className="eyebrow">
             {book.category?.name || 'INDEPENDENT'} · BY{' '}
-            {book.author.name.toUpperCase()}
+            {book.author.id ? (
+              <button
+                type="button"
+                className="author-inline-link"
+                onClick={() => navigate('authorProfile', book.author.id)}
+              >
+                {book.author.name.toUpperCase()}
+              </button>
+            ) : (
+              book.author.name.toUpperCase()
+            )}
           </p>
           <h1>{book.title}</h1>
           <p>{book.description}</p>

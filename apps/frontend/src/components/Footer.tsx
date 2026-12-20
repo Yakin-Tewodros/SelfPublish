@@ -26,6 +26,9 @@ export function Footer({ user }: { user: User | null }) {
           <button className="text-button" onClick={() => navigate('browse')}>
             Browse books
           </button>
+          <button className="text-button" onClick={() => navigate('authors')}>
+            Authors
+          </button>
           {user?.role === 'READER' || user?.role === 'AUTHOR' ? (
             <button className="text-button" onClick={() => navigate('library')}>
               My library

@@ -155,6 +155,80 @@ export class BooksService {
     return this.prisma.category.findMany({ orderBy: { name: 'asc' } });
   }
 
+  async listAuthors() {
+    const authors = await this.prisma.user.findMany({
+      where: { role: 'AUTHOR', accountStatus: 'APPROVED' },
+      select: {
+        id: true,
+        name: true,
+        bio: true,
+        createdAt: true,
+        _count: {
+          select: {
+            books: { where: { status: 'APPROVED' } },
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return authors.map((author) => ({
+      id: author.id,
+      name: author.name,
+      bio: author.bio,
+      createdAt: author.createdAt,
+      bookCount: author._count.books,
+    }));
+  }
+
+  async getAuthorProfile(id: string) {
+    const author = await this.prisma.user.findFirst({
+      where: { id, role: 'AUTHOR', accountStatus: 'APPROVED' },
+      select: {
+        id: true,
+        name: true,
+        bio: true,
+        createdAt: true,
+        books: {
+          where: { status: 'APPROVED' },
+          include: {
+            author: { select: { id: true, name: true } },
+            category: true,
+            reviews: { select: { rating: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!author) throw new NotFoundException('Author not found');
+    return author;
+  }
+
+  async getMyAuthorProfile(userId?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR')
+      throw new ForbiddenException('Author account required');
+    return {
+      id: user.id,
+      name: user.name,
+      bio: user.bio,
+    };
+  }
+
+  async updateAuthorBio(userId: string | undefined, bio?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR')
+      throw new ForbiddenException('Author account required');
+    const trimmed = typeof bio === 'string' ? bio.trim() : '';
+    if (trimmed.length > 500)
+      throw new BadRequestException('Bio must be 500 characters or fewer');
+    const updated = await this.prisma.user.update({
+      where: { id: user.id },
+      data: { bio: trimmed || null },
+      select: { id: true, name: true, bio: true },
+    });
+    return updated;
+  }
+
   async getPublishedBook(id: string) {
     const book = await this.prisma.book.findFirst({
       where: { id, status: 'APPROVED' },

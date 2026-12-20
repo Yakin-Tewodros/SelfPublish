@@ -6,6 +6,10 @@ export function routePath(view: View, id?: string): string {
   switch (view) {
     case 'home':
       return '/';
+    case 'authors':
+      return '/authors';
+    case 'authorProfile':
+      return id ? `/authors/${encodeURIComponent(id)}` : '/authors';
     case 'browse':
     case 'login':
     case 'signup':
@@ -59,6 +63,10 @@ export function currentRoute(): { view: View; id?: string } {
     case 'contact':
     case 'blocked':
       return second ? { view: 'notFound' } : { view: first };
+    case 'authors':
+      return second
+        ? { view: 'authorProfile', id: second }
+        : { view: 'authors' };
     case 'books':
       return second ? { view: 'detail', id: second } : { view: 'notFound' };
     case 'read':
