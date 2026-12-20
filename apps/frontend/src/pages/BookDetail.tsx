@@ -160,7 +160,9 @@ export function BookDetail({
           </div>
           <span>{book.reviews?.length || 0} reviews</span>
         </div>
-        {owned && user?.role === 'READER' && (
+        {owned &&
+          (user?.role === 'READER' ||
+            (user?.role === 'AUTHOR' && book.author.id !== user.id)) && (
           <form className="review-form" onSubmit={submitReview}>
             <label>
               Rating

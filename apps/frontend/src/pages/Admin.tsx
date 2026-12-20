@@ -22,6 +22,12 @@ export function Admin({
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [applications, setApplications] = useState<User[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [queueSearch, setQueueSearch] = useState('');
+  const [queueFilter, setQueueFilter] = useState<
+    'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
+  >('ALL');
+  const [orderSearch, setOrderSearch] = useState('');
   const load = useCallback(() => {
     const headers = { headers: { 'x-user-id': user.id } };
     return Promise.all([
@@ -146,55 +152,154 @@ export function Admin({
           </div>
         )}
         <div className="panel admin-queue-panel">
-          <div className="panel-title">
-            <h2>Moderation queue</h2>
-            <span>
-              {books.filter((b) => b.status === 'PENDING').length} pending
-            </span>
-          </div>
-          {books.map((book) => (
-            <div className="submission" key={book.id}>
-              <div>
-                <h3>{book.title}</h3>
-                <p>
-                  {book.author.name} · {book.category?.name || 'Uncategorized'}
-                </p>
-              </div>
-              <div className="moderation-actions">
-                <button
-                  className="text-button"
-                  onClick={() => navigate('read', book.id)}
-                >
-                  Read
-                </button>
-                <span className={`pill ${book.status.toLowerCase()}`}>
-                  {statusLabel(book.status)}
-                </span>
-                {book.status === 'PENDING' && (
-                  <>
-                    <button
-                      className="text-button"
-                      onClick={() => moderate(book.id, 'approve')}
-                    >
-                      Approve
-                    </button>
-                    <button
-                      className="text-button danger"
-                      onClick={() => moderate(book.id, 'reject')}
-                    >
-                      Reject
-                    </button>
-                  </>
-                )}
-              </div>
+          <div className="panel-title admin-users-header">
+            <div>
+              <h2>Moderation queue</h2>
+              <p className="panel-subtitle">
+                Review submitted books before they appear in the catalog
+              </p>
             </div>
-          ))}
+            <input
+              className="admin-search-input"
+              type="search"
+              aria-label="Search submissions"
+              placeholder="Search title, author, or category…"
+              value={queueSearch}
+              onChange={(e) => setQueueSearch(e.target.value)}
+            />
+          </div>
+          <div className="admin-role-summary admin-filter-summary">
+            {(
+              [
+                ['All', 'ALL', books.length],
+                [
+                  'Pending',
+                  'PENDING',
+                  books.filter((b) => b.status === 'PENDING').length,
+                ],
+                [
+                  'Approved',
+                  'APPROVED',
+                  books.filter((b) => b.status === 'APPROVED').length,
+                ],
+                [
+                  'Rejected',
+                  'REJECTED',
+                  books.filter((b) => b.status === 'REJECTED').length,
+                ],
+              ] as const
+            ).map(([label, filter, count]) => (
+              <button
+                type="button"
+                key={filter}
+                className={`admin-role-chip admin-filter-chip${queueFilter === filter ? ' active' : ''}`}
+                onClick={() => setQueueFilter(filter)}
+              >
+                <span>{label}</span>
+                <strong>{count}</strong>
+              </button>
+            ))}
+          </div>
+          {(() => {
+            const query = queueSearch.trim().toLowerCase();
+            const filteredBooks = books.filter((book) => {
+              const matchesStatus =
+                queueFilter === 'ALL' || book.status === queueFilter;
+              const matchesQuery =
+                !query ||
+                book.title.toLowerCase().includes(query) ||
+                book.author.name.toLowerCase().includes(query) ||
+                (book.category?.name || '').toLowerCase().includes(query);
+              return matchesStatus && matchesQuery;
+            });
+            return filteredBooks.length ? (
+              <div className="admin-queue-list">
+                {filteredBooks.map((book) => (
+                  <div className="admin-queue-item" key={book.id}>
+                    <div className="admin-queue-meta">
+                      <h3>{book.title}</h3>
+                      <p>
+                        <span>{book.author.name}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{book.category?.name || 'Uncategorized'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="admin-date-cell">
+                          {new Date(book.createdAt).toLocaleDateString()}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="moderation-actions">
+                      <span className={`pill ${book.status.toLowerCase()}`}>
+                        {statusLabel(book.status)}
+                      </span>
+                      <button
+                        className="button ghost small"
+                        onClick={() => navigate('read', book.id)}
+                      >
+                        Read
+                      </button>
+                      {book.status === 'PENDING' && (
+                        <>
+                          <button
+                            className="button dark small"
+                            onClick={() => moderate(book.id, 'approve')}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            className="button ghost small danger"
+                            onClick={() => moderate(book.id, 'reject')}
+                          >
+                            Reject
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="admin-empty-card">
+                {query || queueFilter !== 'ALL'
+                  ? 'No submissions match your current filter.'
+                  : 'No book submissions yet.'}
+              </div>
+            );
+          })()}
         </div>
         <div className="admin-columns admin-data-tables">
-          <div className="panel admin-data-panel">
-            <div className="panel-title">
-              <h2>Users</h2>
-              <span>{users.length}</span>
+          <div className="panel admin-data-panel admin-users-panel">
+            <div className="panel-title admin-users-header">
+              <div>
+                <h2>Users</h2>
+                <p className="panel-subtitle">
+                  Directory grouped by account role
+                </p>
+              </div>
+              <input
+                className="admin-search-input"
+                type="search"
+                aria-label="Search users"
+                placeholder="Search by name or email…"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+              />
+            </div>
+            <div className="admin-role-summary">
+              {(
+                [
+                  ['Admins', 'ADMIN'],
+                  ['Authors', 'AUTHOR'],
+                  ['Readers', 'READER'],
+                ] as const
+              ).map(([label, role]) => (
+                <div className="admin-role-chip" key={role}>
+                  <span>{label}</span>
+                  <strong>
+                    {users.filter((item) => item.role === role).length}
+                  </strong>
+                </div>
+              ))}
             </div>
             {(
               [
@@ -203,41 +308,73 @@ export function Admin({
                 ['Readers', 'READER'],
               ] as const
             ).map(([label, role]) => {
-              const group = users.filter((item) => item.role === role);
+              const query = userSearch.trim().toLowerCase();
+              const group = users.filter(
+                (item) =>
+                  item.role === role &&
+                  (!query ||
+                    item.name.toLowerCase().includes(query) ||
+                    item.email.toLowerCase().includes(query)),
+              );
               return (
                 <div className="admin-user-group" key={role}>
                   <div className="admin-user-group-title">
                     <h3>{label}</h3>
-                    <span>{group.length}</span>
+                    <span className="admin-count-badge">{group.length}</span>
                   </div>
-                  <div className="admin-table-wrap">
+                  <div className="admin-table-wrap admin-table-card">
                     <table className="admin-table">
                       <thead>
                         <tr>
                           <th>User</th>
                           <th>Email</th>
-                          <th>Account status</th>
-                          <th>Joined</th>
+                          <th>Status</th>
+                          <th className="align-right">Joined</th>
                         </tr>
                       </thead>
                       <tbody>
                         {group.length ? (
-                          group.map((item) => (
-                            <tr key={item.id}>
-                              <td>{item.name}</td>
-                              <td>{item.email}</td>
-                              <td>
-                                {statusLabel(item.accountStatus || 'APPROVED')}
-                              </td>
-                              <td>
-                                {new Date(item.createdAt).toLocaleDateString()}
-                              </td>
-                            </tr>
-                          ))
+                          group.map((item) => {
+                            const status = item.accountStatus || 'APPROVED';
+                            return (
+                              <tr key={item.id}>
+                                <td>
+                                  <div className="admin-user-cell">
+                                    <span
+                                      className="admin-user-avatar"
+                                      aria-hidden="true"
+                                    >
+                                      {item.name.slice(0, 1).toUpperCase()}
+                                    </span>
+                                    <span className="admin-user-name">
+                                      {item.name}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="admin-user-email">
+                                  {item.email}
+                                </td>
+                                <td>
+                                  <span
+                                    className={`pill ${status.toLowerCase()}`}
+                                  >
+                                    {statusLabel(status)}
+                                  </span>
+                                </td>
+                                <td className="align-right admin-date-cell">
+                                  {new Date(
+                                    item.createdAt,
+                                  ).toLocaleDateString()}
+                                </td>
+                              </tr>
+                            );
+                          })
                         ) : (
                           <tr>
                             <td colSpan={4} className="admin-table-empty">
-                              No {label.toLowerCase()} yet.
+                              {query
+                                ? `No ${label.toLowerCase()} match "${userSearch.trim()}".`
+                                : `No ${label.toLowerCase()} yet.`}
                             </td>
                           </tr>
                         )}
@@ -248,12 +385,42 @@ export function Admin({
               );
             })}
           </div>
-          <div className="panel admin-data-panel">
-            <div className="panel-title">
-              <h2>Orders</h2>
-              <span>{orders.length}</span>
+          <div className="panel admin-data-panel admin-orders-panel">
+            <div className="panel-title admin-users-header">
+              <div>
+                <h2>Orders</h2>
+                <p className="panel-subtitle">
+                  Reader purchases and transaction totals
+                </p>
+              </div>
+              <input
+                className="admin-search-input"
+                type="search"
+                aria-label="Search orders"
+                placeholder="Search customer or book…"
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+              />
             </div>
-            <div className="admin-table-wrap">
+            <div className="admin-role-summary">
+              <div className="admin-role-chip">
+                <span>Orders</span>
+                <strong>{orders.length}</strong>
+              </div>
+              <div className="admin-role-chip">
+                <span>Revenue</span>
+                <strong>
+                  {money(orders.reduce((sum, order) => sum + order.total, 0))}
+                </strong>
+              </div>
+              <div className="admin-role-chip">
+                <span>Books sold</span>
+                <strong>
+                  {orders.reduce((sum, order) => sum + order.items.length, 0)}
+                </strong>
+              </div>
+            </div>
+            <div className="admin-table-wrap admin-table-card">
               <table className="admin-table">
                 <thead>
                   <tr>
@@ -261,24 +428,70 @@ export function Admin({
                     <th>Books</th>
                     <th>Status</th>
                     <th>Date</th>
-                    <th>Total</th>
+                    <th className="align-right">Total</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td>
-                        {order.reader.name}
-                        <small>{order.reader.email}</small>
-                      </td>
-                      <td>
-                        {order.items.map((item) => item.book.title).join(', ')}
-                      </td>
-                      <td>{statusLabel(order.status)}</td>
-                      <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                      <td>{money(order.total)}</td>
-                    </tr>
-                  ))}
+                  {(() => {
+                    const query = orderSearch.trim().toLowerCase();
+                    const filteredOrders = orders.filter(
+                      (order) =>
+                        !query ||
+                        order.reader.name.toLowerCase().includes(query) ||
+                        order.reader.email.toLowerCase().includes(query) ||
+                        order.items.some((item) =>
+                          item.book.title.toLowerCase().includes(query),
+                        ),
+                    );
+                    return filteredOrders.length ? (
+                      filteredOrders.map((order) => (
+                        <tr key={order.id}>
+                          <td>
+                            <div className="admin-user-cell">
+                              <span
+                                className="admin-user-avatar"
+                                aria-hidden="true"
+                              >
+                                {order.reader.name.slice(0, 1).toUpperCase()}
+                              </span>
+                              <div>
+                                <span className="admin-user-name">
+                                  {order.reader.name}
+                                </span>
+                                <small>{order.reader.email}</small>
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            {order.items
+                              .map((item) => item.book.title)
+                              .join(', ')}
+                          </td>
+                          <td>
+                            <span
+                              className={`pill ${order.status === 'COMPLETED' ? 'approved' : order.status.toLowerCase()}`}
+                            >
+                              {statusLabel(order.status)}
+                            </span>
+                          </td>
+                          <td className="admin-date-cell">
+                            {new Date(order.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="align-right admin-date-cell">
+                            {money(order.total)}
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="admin-table-empty">
+                          {query
+                            ? `No orders match "${orderSearch.trim()}".`
+                            : 'No orders yet.'}
+                        </td>
+                      </tr>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>
