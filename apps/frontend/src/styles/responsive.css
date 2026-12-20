@@ -1,22 +1,62 @@
+@media (max-width: 1024px) {
+  .topbar {
+    gap: 14px;
+    flex-wrap: nowrap;
+  }
+  .brand-name,
+  .topbar-signout,
+  .account-profile-button .user-name {
+    display: none;
+  }
+  .account-profile-button {
+    padding: 2px;
+  }
+  .nav-links {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin-left: 0;
+    gap: 18px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .nav-links::-webkit-scrollbar {
+    display: none;
+  }
+  .language-select {
+    max-width: 120px;
+    padding: 0 24px 0 9px;
+    font-size: 11px;
+  }
+  .account-area {
+    flex-shrink: 0;
+    gap: 8px;
+  }
+}
+
 @media (max-width: 800px) {
   .app-shell {
     padding: 0 20px;
   }
   .topbar {
     height: auto;
-    min-height: 74px;
+    min-height: 60px;
     flex-wrap: wrap;
-    gap: 12px;
-    padding: 15px 0;
+    gap: 10px 12px;
+    padding: 10px 0 0;
   }
   .nav-links {
     order: 3;
+    flex: 0 0 100%;
     width: 100%;
     margin: 0;
+    padding: 6px 0 10px;
     gap: 18px;
+    border-top: 1px solid var(--line);
   }
   .account-area {
     margin-left: auto;
+    gap: 8px;
   }
   .hero {
     grid-template-columns: 1fr;
@@ -26,9 +66,11 @@
   .hero-art {
     height: 320px;
   }
-  .section,
+  .section {
+    padding: 28px 20px;
+  }
   .page {
-    padding: 52px 0;
+    padding: 40px 0;
   }
   .book-grid,
   .browse-grid {

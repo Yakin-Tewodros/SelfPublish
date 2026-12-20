@@ -36,11 +36,13 @@ export function AccountSettings({
   user,
   ownedBookIds,
   onUserChange,
+  onLogout,
   onError,
 }: {
   user: User;
   ownedBookIds: string[];
   onUserChange: (next: User) => void;
+  onLogout: () => void;
   onError: (message: string) => void;
 }) {
   const { showToast } = useToast();
@@ -226,6 +228,13 @@ export function AccountSettings({
             </span>
           </div>
         </div>
+        <button
+          type="button"
+          className="button ghost small danger settings-signout"
+          onClick={onLogout}
+        >
+          Sign out
+        </button>
       </section>
 
       <div className="settings-tabs" role="tablist" aria-label="Settings tabs">

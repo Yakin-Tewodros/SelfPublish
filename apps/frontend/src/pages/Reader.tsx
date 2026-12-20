@@ -21,6 +21,12 @@ function loadReaderTheme(): ReaderTheme {
   } catch {
     // ignore storage errors
   }
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.theme === 'dark'
+  ) {
+    return 'dark';
+  }
   return 'light';
 }
 

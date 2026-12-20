@@ -7,6 +7,7 @@ import {
   GoogleTranslateMount,
   LanguageSelect,
 } from './components/LanguageSelect';
+import { ThemeToggle } from './components/ThemeToggle';
 import { Library } from './pages/Library';
 import { Upload as UploadPage } from './pages/Upload';
 import { Login, Signup } from './pages/Auth';
@@ -321,12 +322,13 @@ function App() {
         <button
           className="brand notranslate"
           translate="no"
+          aria-label="SelfPublish home"
           onClick={() => navigate('home')}
         >
           <span className="brand-mark">
-            <img src="../public/favicon.svg" alt="SelfPublish logo" />
+            <img src="/favicon.svg" alt="" />
           </span>
-          <span>SelfPublish</span>
+          <span className="brand-name">SelfPublish</span>
         </button>
         <nav className="nav-links">
           <button
@@ -375,6 +377,7 @@ function App() {
           )}
         </nav>
         <div className="account-area">
+          <ThemeToggle />
           <LanguageSelect />
           {user ? (
             <>
@@ -397,7 +400,10 @@ function App() {
                   </svg>
                 </span>
               </button>
-              <button className="button ghost small" onClick={logout}>
+              <button
+                className="button ghost small topbar-signout"
+                onClick={logout}
+              >
                 Sign out
               </button>
             </>
@@ -518,6 +524,7 @@ function App() {
             setUser(nextUser);
             localStorage.setItem('selfpublish-user', JSON.stringify(nextUser));
           }}
+          onLogout={logout}
           onError={setError}
         />
       ) : route.view === 'privacy' ? (
