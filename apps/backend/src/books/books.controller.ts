@@ -260,17 +260,27 @@ export class BooksController {
     return this.books.listLibrary(userId);
   }
 
-  @Get('library/:bookId/read')
-  @Header('Content-Type', 'application/pdf')
-  @Header('Content-Disposition', 'inline')
-  async readBook(
+  @Get('library/:bookId/info')
+  getReadableBookInfo(
     @Headers('x-user-id') userId: string | undefined,
     @Param('bookId') bookId: string,
   ) {
-    const file = await this.books.getReadableFile(userId, bookId);
+    return this.books.getReadableBookInfo(userId, bookId);
+  }
+
+  @Get('library/:bookId/pages/:page')
+  @Header('Content-Type', 'image/png')
+  @Header('Content-Disposition', 'inline')
+  @Header('Cache-Control', 'private, max-age=86400')
+  async getRenderedPage(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+    @Param('page') page: string,
+  ) {
+    const file = await this.books.getRenderedPage(userId, bookId, page);
     return new StreamableFile(file.stream, {
-      type: 'application/pdf',
-      disposition: `inline; filename="${encodeURIComponent(file.book.originalFilename)}"`,
+      type: 'image/png',
+      disposition: 'inline',
       length: file.size,
     });
   }

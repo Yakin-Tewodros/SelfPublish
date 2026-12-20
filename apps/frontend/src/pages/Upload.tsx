@@ -113,7 +113,7 @@ export function Upload({
             accept="application/pdf,.pdf"
             onChange={(event) => setFile(event.target.files?.[0] || null)}
           />
-          <span>{file ? file.name : 'Choose a PDF · max 40 MB'}</span>
+          <span>{file ? file.name : 'Choose a PDF · max 5 MB'}</span>
         </label>
         <label className="file-drop">
           Book cover image (optional)

@@ -1,136 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent, MouseEvent } from 'react';
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { CSSProperties, FormEvent, MouseEvent } from 'react';
 import { api, errorMessage } from '../services/api';
-import type { Book, User } from '../types';
+import type { User } from '../types';
 import { navigate } from '../utils/navigation';
 
-GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url,
-).toString();
-
-const BASE_SCALE = 1.35;
-
-function PdfReaderCanvas({
-  url,
-  page,
-  scale,
-  onTotalPages,
-  onError,
-}: {
-  url: string;
-  page: number;
-  scale: number;
-  onTotalPages: (total: number) => void;
-  onError: (message: string) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pdfDocRef = useRef<PDFDocumentProxy | null>(null);
-  const renderTaskRef = useRef<{ cancel: () => void } | null>(null);
-  const [docReady, setDocReady] = useState(0);
-
-  useEffect(() => {
-    let cancelled = false;
-    const loadingTask = getDocument(url);
-    loadingTask.promise
-      .then((pdf) => {
-        if (cancelled) {
-          void pdf.destroy();
-          return;
-        }
-        pdfDocRef.current = pdf;
-        onTotalPages(pdf.numPages);
-        setDocReady((n) => n + 1);
-      })
-      .catch((error) => {
-        if (!cancelled) {
-          onError(
-            error instanceof Error
-              ? error.message
-              : 'Could not render this PDF',
-          );
-        }
-      });
-    return () => {
-      cancelled = true;
-      renderTaskRef.current?.cancel();
-      renderTaskRef.current = null;
-      const doc = pdfDocRef.current;
-      pdfDocRef.current = null;
-      if (doc) void doc.destroy();
-      void loadingTask.destroy();
-    };
-  }, [url, onTotalPages, onError]);
-
-  useEffect(() => {
-    const pdf = pdfDocRef.current;
-    if (!pdf || docReady === 0) return;
-
-    let cancelled = false;
-    renderTaskRef.current?.cancel();
-
-    pdf
-      .getPage(page)
-      .then((pdfPage) => {
-        if (cancelled) return;
-        const viewport = pdfPage.getViewport({ scale });
-        const offscreen = document.createElement('canvas');
-        offscreen.width = viewport.width;
-        offscreen.height = viewport.height;
-        const offCtx = offscreen.getContext('2d');
-        if (!offCtx) return;
-
-        const renderTask = pdfPage.render({
-          canvasContext: offCtx,
-          viewport,
-        });
-        renderTaskRef.current = renderTask;
-
-        return renderTask.promise.then(() => {
-          if (cancelled) return;
-          const canvas = canvasRef.current;
-          if (!canvas) return;
-          canvas.width = offscreen.width;
-          canvas.height = offscreen.height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          ctx.drawImage(offscreen, 0, 0);
-        });
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        if (
-          error instanceof Error &&
-          error.name === 'RenderingCancelledException'
-        ) {
-          return;
-        }
-        onError(
-          error instanceof Error ? error.message : 'Could not render this PDF',
-        );
-      });
-
-    return () => {
-      cancelled = true;
-      renderTaskRef.current?.cancel();
-    };
-  }, [docReady, page, scale, onError]);
-
-  const zoomRatio = scale / BASE_SCALE;
-
-  return (
-    <canvas
-      className="pdf-reader-canvas"
-      ref={canvasRef}
-      draggable={false}
-      onContextMenu={(e) => e.preventDefault()}
-      onDragStart={(e) => e.preventDefault()}
-      style={{ '--zoom-ratio': zoomRatio } as React.CSSProperties}
-    />
-  );
-}
+const BASE_ZOOM = 100;
+const MIN_ZOOM = 60;
+const MAX_ZOOM = 200;
+const ZOOM_STEP = 15;
+const PREFETCH_AHEAD = 3;
 
 export function Reader({
   user,
@@ -141,51 +19,130 @@ export function Reader({
   bookId: string;
   onError: (message: string) => void;
 }) {
-  const [url, setUrl] = useState('');
   const [bookTitle, setBookTitle] = useState('');
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [totalPages, setTotalPages] = useState(0);
-  const [zoom, setZoom] = useState(1.35);
+  const [pageSrc, setPageSrc] = useState('');
+  const [ready, setReady] = useState(false);
+  const [zoomPercent, setZoomPercent] = useState(BASE_ZOOM);
+  const pageCacheRef = useRef<Map<number, string>>(new Map());
+  const inFlightRef = useRef<Map<number, Promise<string>>>(new Map());
   const isAdminPreview = user.role === 'ADMIN';
 
+  const fetchPageImage = useCallback(
+    async (pageNumber: number): Promise<string> => {
+      const cached = pageCacheRef.current.get(pageNumber);
+      if (cached) return cached;
+      const existing = inFlightRef.current.get(pageNumber);
+      if (existing) return existing;
+      const promise = api
+        .get<Blob>(`/library/${bookId}/pages/${pageNumber}`, {
+          headers: { 'x-user-id': user.id },
+          responseType: 'blob',
+        })
+        .then((response) => {
+          const objectUrl = URL.createObjectURL(response.data);
+          pageCacheRef.current.set(pageNumber, objectUrl);
+          return objectUrl;
+        })
+        .finally(() => {
+          inFlightRef.current.delete(pageNumber);
+        });
+      inFlightRef.current.set(pageNumber, promise);
+      return promise;
+    },
+    [bookId, user.id],
+  );
+
   useEffect(() => {
-    let objectUrl = '';
+    const cache = pageCacheRef.current;
+    const inFlight = inFlightRef.current;
+    return () => {
+      for (const objectUrl of cache.values()) {
+        URL.revokeObjectURL(objectUrl);
+      }
+      cache.clear();
+      inFlight.clear();
+    };
+  }, [bookId]);
+
+  useEffect(() => {
+    let cancelled = false;
     const progressRequest = isAdminPreview
       ? Promise.resolve({ data: null as { pageNumber?: number } | null })
-      : api.get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`, {
-          headers: { 'x-user-id': user.id },
-        });
-    const bookRequest: Promise<{ data: Book }> = isAdminPreview
-      ? api
-          .get<Book[]>('/admin/books', { headers: { 'x-user-id': user.id } })
-          .then((response) => {
-            const found = response.data.find((item) => item.id === bookId);
-            if (!found) throw new Error('Book not found');
-            return { data: found };
+      : api
+          .get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`, {
+            headers: { 'x-user-id': user.id },
           })
-      : api.get<Book>(`/books/${bookId}`);
+          .catch(() => ({ data: null }));
+
     Promise.all([
-      bookRequest,
-      api.get(`/library/${bookId}/read`, {
-        headers: { 'x-user-id': user.id },
-        responseType: 'blob',
-      }),
+      api.get<{ id: string; title: string; totalPages: number }>(
+        `/library/${bookId}/info`,
+        { headers: { 'x-user-id': user.id } },
+      ),
       progressRequest,
     ])
-      .then(([book, file, progress]) => {
-        objectUrl = URL.createObjectURL(file.data);
-        setBookTitle(book.data.title);
-        const initialPage = Math.max(1, progress.data?.pageNumber || 1);
-        setUrl(objectUrl);
+      .then(([infoResponse, progressResponse]) => {
+        if (cancelled) return;
+        const total = Math.max(1, infoResponse.data.totalPages || 1);
+        const initialPage = Math.min(
+          total,
+          Math.max(1, progressResponse.data?.pageNumber || 1),
+        );
+        setBookTitle(infoResponse.data.title);
+        setTotalPages(total);
         setPage(initialPage);
         setPageInput(String(initialPage));
+        setReady(true);
       })
-      .catch((e) => onError(errorMessage(e, 'This book could not be opened.')));
+      .catch((e) => {
+        if (!cancelled) {
+          onError(errorMessage(e, 'This book could not be opened.'));
+        }
+      });
+
     return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      cancelled = true;
     };
   }, [bookId, user.id, isAdminPreview, onError]);
+
+  useEffect(() => {
+    if (!ready || !totalPages) return;
+    let cancelled = false;
+
+    void fetchPageImage(page)
+      .then((objectUrl) => {
+        if (!cancelled) setPageSrc(objectUrl);
+      })
+      .catch((e) => {
+        if (!cancelled) onError(errorMessage(e, 'Could not load this page.'));
+      });
+
+    if (page + 1 <= totalPages) {
+      const targets: number[] = [];
+      for (let offset = 1; offset <= PREFETCH_AHEAD; offset += 1) {
+        const nextPage = page + offset;
+        if (nextPage <= totalPages && !pageCacheRef.current.has(nextPage)) {
+          targets.push(nextPage);
+        }
+      }
+      void (async () => {
+        for (const nextPage of targets) {
+          if (cancelled) break;
+          await fetchPageImage(nextPage).catch(() => undefined);
+        }
+      })();
+    }
+    if (page - 1 >= 1 && !pageCacheRef.current.has(page - 1)) {
+      void fetchPageImage(page - 1).catch(() => undefined);
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ready, page, totalPages, fetchPageImage, onError]);
 
   const save = useCallback(
     async (nextPage: number, nextTotal?: number) => {
@@ -205,16 +162,6 @@ export function Reader({
       }
     },
     [bookId, isAdminPreview, onError, totalPages, user.id],
-  );
-
-  const handleTotalPages = useCallback(
-    (total: number) => {
-      setTotalPages(total);
-      if (total > 0 && !isAdminPreview) {
-        void save(page, total);
-      }
-    },
-    [isAdminPreview, page, save],
   );
 
   const goTo = useCallback(
@@ -237,12 +184,14 @@ export function Reader({
         event.target instanceof HTMLTextAreaElement
       )
         return;
-      if (event.key === 'ArrowLeft') goTo(page - 1);
-      if (event.key === 'ArrowRight') goTo(page + 1);
+      if (event.key === 'ArrowLeft' && page > 1) goTo(page - 1);
+      if (event.key === 'ArrowRight' && (!totalPages || page < totalPages)) {
+        goTo(page + 1);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [goTo, page]);
+  }, [goTo, page, totalPages]);
 
   function submitPage(e: FormEvent) {
     e.preventDefault();
@@ -259,8 +208,8 @@ export function Reader({
     }
   }
 
-  const zoomPercent = Math.round((zoom / BASE_SCALE) * 100);
-  const isZoomed = zoomPercent > 100;
+  const isZoomed = zoomPercent > BASE_ZOOM;
+  const zoomRatio = zoomPercent / BASE_ZOOM;
   const progressPercent = totalPages
     ? Math.min(100, Math.round((page / totalPages) * 100))
     : 0;
@@ -340,26 +289,28 @@ export function Reader({
                 type="button"
                 className="reader-icon-button"
                 aria-label="Zoom out"
-                disabled={zoom <= 0.8}
-                onClick={() => setZoom((value) => Math.max(0.8, value - 0.15))}
+                disabled={zoomPercent <= MIN_ZOOM}
+                onClick={() =>
+                  setZoomPercent((value) => Math.max(MIN_ZOOM, value - ZOOM_STEP))
+                }
               >
                 −
               </button>
               <button
                 type="button"
-                className={`zoom-value${Math.round((zoom / BASE_SCALE) * 100) !== 100 ? ' zoom-reset' : ''}`}
-                disabled={Math.round((zoom / BASE_SCALE) * 100) === 100}
-                onClick={() => setZoom(BASE_SCALE)}
+                className={`zoom-value${zoomPercent !== BASE_ZOOM ? ' zoom-reset' : ''}`}
+                disabled={zoomPercent === BASE_ZOOM}
+                onClick={() => setZoomPercent(BASE_ZOOM)}
                 aria-label="Reset zoom to 100%"
                 title="Reset zoom to 100%"
               >
-                {Math.round((zoom / BASE_SCALE) * 100)}%
+                {zoomPercent}%
               </button>
-              {Math.round((zoom / BASE_SCALE) * 100) !== 100 && (
+              {zoomPercent !== BASE_ZOOM && (
                 <button
                   type="button"
                   className="reader-fit-button"
-                  onClick={() => setZoom(BASE_SCALE)}
+                  onClick={() => setZoomPercent(BASE_ZOOM)}
                   aria-label="Fit to page (100%)"
                 >
                   100%
@@ -369,8 +320,10 @@ export function Reader({
                 type="button"
                 className="reader-icon-button"
                 aria-label="Zoom in"
-                disabled={zoom >= 2.4}
-                onClick={() => setZoom((value) => Math.min(2.4, value + 0.15))}
+                disabled={zoomPercent >= MAX_ZOOM}
+                onClick={() =>
+                  setZoomPercent((value) => Math.min(MAX_ZOOM, value + ZOOM_STEP))
+                }
               >
                 +
               </button>
@@ -393,7 +346,7 @@ export function Reader({
           </div>
         )}
       </header>
-      {url ? (
+      {pageSrc ? (
         <>
           <div className={`pdf-reader${isZoomed ? ' is-zoomed' : ''}`}>
             <div
@@ -408,12 +361,14 @@ export function Reader({
                   &larr;
                 </span>
               )}
-              <PdfReaderCanvas
-                url={url}
-                page={page}
-                scale={zoom}
-                onTotalPages={handleTotalPages}
-                onError={onError}
+              <img
+                className="pdf-reader-canvas"
+                src={pageSrc}
+                alt={`Page ${page} of ${bookTitle || 'book'}`}
+                draggable={false}
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
+                style={{ '--zoom-ratio': zoomRatio } as CSSProperties}
               />
               {(!totalPages || page < totalPages) && (
                 <span className="page-turn-hint next" aria-hidden="true">

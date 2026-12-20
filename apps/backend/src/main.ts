@@ -30,17 +30,8 @@ async function bootstrap() {
       } else {
         delete request.headers['x-user-id'];
       }
-    } else if (request.headers['x-user-id']) {
-      const userIdHeader = request.headers['x-user-id'];
-      const userId = Array.isArray(userIdHeader)
-        ? userIdHeader[0]
-        : userIdHeader;
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { email: true },
-      });
-      if (!user?.email.endsWith('@selfpublish.test'))
-        delete request.headers['x-user-id'];
+    } else {
+      delete request.headers['x-user-id'];
     }
     next();
   });

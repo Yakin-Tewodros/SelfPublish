@@ -428,8 +428,8 @@ export class BooksService {
   }
 
   async getCoverFile(id: string) {
-    const book = await this.prisma.book.findFirst({
-      where: { id, status: 'APPROVED' },
+    const book = await this.prisma.book.findUnique({
+      where: { id },
       select: { id: true, coverUrl: true, filePath: true, mimeType: true },
     });
     if (!book) throw new NotFoundException('Cover image not found');
@@ -944,27 +944,126 @@ export class BooksService {
     });
   }
 
-  async getReadableFile(userId: string | undefined, bookId: string) {
+  private readonly pageCountCache = new Map<string, number>();
+
+  private async getPdfPageCount(book: {
+    id: string;
+    filePath: string;
+    updatedAt: Date;
+  }): Promise<number> {
+    const cacheKey = `${book.id}:${book.updatedAt.getTime()}`;
+    const cached = this.pageCountCache.get(cacheKey);
+    if (cached) return cached;
+
+    const tempDirectory = await mkdtemp(
+      path.join(tmpdir(), 'selfpublish-pages-'),
+    );
+    try {
+      const source = await this.storage.get(book.filePath);
+      if (!source) throw new NotFoundException('The ebook file is missing');
+      const sourcePath = path.join(tempDirectory, 'source.pdf');
+      await pipeline(source.stream, createWriteStream(sourcePath));
+      const { stdout } = await execFileAsync('pdfinfo', [sourcePath]);
+      const match = stdout.match(/^Pages:\s+(\d+)/m);
+      const totalPages = match ? Math.max(1, Number(match[1])) : 1;
+      this.pageCountCache.set(cacheKey, totalPages);
+      return totalPages;
+    } finally {
+      await rm(tempDirectory, { recursive: true, force: true });
+    }
+  }
+
+  private async requireReadableBook(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
-    let book: NonNullable<
-      Awaited<ReturnType<PrismaService['book']['findUnique']>>
-    >;
     if (user.role === 'ADMIN') {
       const adminBook = await this.prisma.book.findUnique({
         where: { id: bookId },
       });
       if (!adminBook) throw new NotFoundException('Book not found');
-      book = adminBook;
-    } else {
-      if (user.role !== 'READER' && user.role !== 'AUTHOR')
-        throw new ForbiddenException('Reader or author account required');
-      const item = await this.prisma.libraryItem.findUnique({
-        where: { userId_bookId: { userId: user.id, bookId } },
-        include: { book: true },
-      });
-      if (!item) throw new ForbiddenException('Purchase this book to read it');
-      book = item.book;
+      return adminBook;
     }
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') {
+      throw new ForbiddenException('Reader or author account required');
+    }
+    const ownedBook = await this.prisma.book.findUnique({
+      where: { id: bookId },
+    });
+    if (ownedBook && ownedBook.authorId === user.id) {
+      return ownedBook;
+    }
+    const item = await this.prisma.libraryItem.findUnique({
+      where: { userId_bookId: { userId: user.id, bookId } },
+      include: { book: true },
+    });
+    if (!item) throw new ForbiddenException('Purchase this book to read it');
+    return item.book;
+  }
+
+  async getReadableBookInfo(userId: string | undefined, bookId: string) {
+    const book = await this.requireReadableBook(userId, bookId);
+    const totalPages = await this.getPdfPageCount(book);
+    return {
+      id: book.id,
+      title: book.title,
+      totalPages,
+    };
+  }
+
+  async getRenderedPage(
+    userId: string | undefined,
+    bookId: string,
+    pageValue: string | number,
+  ) {
+    const book = await this.requireReadableBook(userId, bookId);
+    const pageNumber = Math.floor(Number(pageValue));
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new BadRequestException('Invalid page number');
+    }
+    const totalPages = await this.getPdfPageCount(book);
+    if (pageNumber > totalPages) {
+      throw new NotFoundException('Page not found');
+    }
+
+    const pageKey = `${book.filePath}.page-${pageNumber}.png`;
+    if (!(await this.storage.exists(pageKey))) {
+      const tempDirectory = await mkdtemp(
+        path.join(tmpdir(), 'selfpublish-page-'),
+      );
+      try {
+        const source = await this.storage.get(book.filePath);
+        if (!source) throw new NotFoundException('The ebook file is missing');
+        const sourcePath = path.join(tempDirectory, 'source.pdf');
+        const outputPrefix = path.join(tempDirectory, 'page');
+        await pipeline(source.stream, createWriteStream(sourcePath));
+        await execFileAsync('pdftoppm', [
+          '-f',
+          String(pageNumber),
+          '-l',
+          String(pageNumber),
+          '-singlefile',
+          '-png',
+          '-r',
+          '150',
+          sourcePath,
+          outputPrefix,
+        ]);
+        await this.storage.put(
+          pageKey,
+          await readFile(`${outputPrefix}.png`),
+          book.id,
+        );
+      } finally {
+        await rm(tempDirectory, { recursive: true, force: true });
+      }
+    }
+
+    const rendered = await this.storage.get(pageKey);
+    if (!rendered) throw new NotFoundException('Rendered page is missing');
+    return rendered;
+  }
+
+  async getReadableFile(userId: string | undefined, bookId: string) {
+    const book = await this.requireReadableBook(userId, bookId);
     const file = await this.storage.get(book.filePath);
     if (!file) throw new NotFoundException('The ebook file is missing');
     return {

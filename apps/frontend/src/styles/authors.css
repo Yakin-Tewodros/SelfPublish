@@ -1,0 +1,209 @@
+.author-inline-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--green);
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.author-inline-link:hover {
+  color: var(--orange);
+}
+
+.authors-search-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 10px;
+  align-items: center;
+}
+
+.authors-search-wrap input,
+.authors-search-wrap select {
+  width: 100%;
+}
+
+.authors-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.author-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 16px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 10px 24px rgba(32, 34, 31, 0.05);
+  color: inherit;
+  transition:
+    transform 0.18s ease,
+    box-shadow 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.author-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--green);
+  box-shadow: 0 18px 36px rgba(32, 34, 31, 0.1);
+}
+
+.author-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.author-card-identity {
+  min-width: 0;
+  flex: 1;
+}
+
+.author-card-chevron {
+  display: none;
+  flex-shrink: 0;
+  color: var(--muted);
+  font: 16px var(--mono);
+}
+
+.author-card-top h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  letter-spacing: -0.4px;
+}
+
+.author-avatar {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--green), #5f8772);
+  color: white;
+  font: 600 18px var(--serif);
+}
+
+.author-avatar-lg {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+  font-size: 36px;
+}
+
+.author-book-count {
+  font: 11px var(--mono);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.author-card-bio {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.author-card-bio.is-default,
+.author-profile-bio.is-default {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.author-card-link {
+  margin-top: auto;
+  font: 12px var(--mono);
+  color: var(--green);
+}
+
+.author-profile-hero {
+  margin: 28px 0 48px;
+  padding: 36px;
+  display: flex;
+  align-items: flex-start;
+  gap: 28px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 14px 32px rgba(32, 34, 31, 0.06);
+}
+
+.author-profile-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.author-profile-copy h1 {
+  margin: 10px 0 14px;
+  font-size: clamp(34px, 5vw, 54px);
+  letter-spacing: -1.6px;
+}
+
+.author-profile-bio {
+  margin: 0 0 20px;
+  max-width: 680px;
+  line-height: 1.75;
+  color: var(--ink);
+  font-size: 16px;
+  white-space: pre-line;
+}
+
+.author-bio-panel {
+  margin-bottom: 24px;
+}
+
+.author-bio-form {
+  padding-top: 18px;
+}
+
+.author-bio-form label {
+  margin-bottom: 12px;
+}
+
+.author-bio-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.author-bio-count {
+  font: 11px var(--mono);
+  color: var(--muted);
+}
+
+.author-bio-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.author-bio-saved {
+  font: 12px var(--mono);
+  color: var(--green);
+}
+
+.author-submission .mini-cover {
+  overflow: hidden;
+  flex: none;
+}
+
+.author-submission .mini-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
