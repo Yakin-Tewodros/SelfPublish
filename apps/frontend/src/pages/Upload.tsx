@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DragEvent, FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
-import type { Category, User } from '../types';
+import type { Category } from '../types';
 import { navigate } from '../utils/navigation';
 
 const UPLOAD_DRAFT_KEY = 'selfpublish-draft-upload';
@@ -37,11 +37,9 @@ function loadUploadDraft(): {
 }
 
 export function Upload({
-  user,
   categories,
   onError,
 }: {
-  user: User;
   categories: Category[];
   onError: (message: string) => void;
 }) {
@@ -123,7 +121,6 @@ export function Upload({
     setProgress(0);
     try {
       await api.post('/books/upload', data, {
-        headers: { 'x-user-id': user.id },
         onUploadProgress: (progressEvent) => {
           if (progressEvent.total) {
             setProgress(

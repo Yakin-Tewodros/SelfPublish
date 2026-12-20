@@ -68,6 +68,9 @@ export function Footer({ user }: { user: User | null }) {
           <button className="text-button" onClick={() => navigate('tos')}>
             Terms of service
           </button>
+          <button className="text-button" onClick={() => navigate('privacy')}>
+            Privacy policy
+          </button>
           <a className="footer-email" href="mailto:hello@selfpublish.test">
             hello@selfpublish.test
           </a>
@@ -90,6 +93,10 @@ export function Footer({ user }: { user: User | null }) {
           <span aria-hidden="true">·</span>
           <button className="text-button" onClick={() => navigate('tos')}>
             Terms
+          </button>
+          <span aria-hidden="true">·</span>
+          <button className="text-button" onClick={() => navigate('privacy')}>
+            Privacy
           </button>
         </span>
       </div>

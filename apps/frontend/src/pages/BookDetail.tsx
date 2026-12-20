@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import { BookCover } from '../components/BookCover';
 import { Empty } from '../components/Content';
+import { useConfirm } from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
 import type { Book, LibraryItem, Review, ReviewReply, User } from '../types';
 import { navigate } from '../utils/navigation';
@@ -19,6 +20,7 @@ export function BookDetail({
   onError: (message: string) => void;
 }) {
   const { showToast } = useToast();
+  const { confirm } = useConfirm();
   const [book, setBook] = useState<Book | null>(null);
   const [buying, setBuying] = useState(false);
   const [owned, setOwned] = useState(false);
@@ -93,7 +95,7 @@ export function BookDetail({
       .get<{
         books: { id: string }[];
         starredReviews: { id: string }[];
-      }>('/favorites', { headers: { 'x-user-id': user.id } })
+      }>('/favorites')
       .then((response) => {
         setIsFavoriteBook(response.data.books.some((b) => b.id === bookId));
         setStarredIds(response.data.starredReviews.map((r) => r.id));
@@ -109,7 +111,6 @@ export function BookDetail({
       const response = await api.post<{ favorited: boolean }>(
         `/favorites/books/${bookId}`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       setIsFavoriteBook(response.data.favorited);
       showToast(
@@ -131,7 +132,6 @@ export function BookDetail({
       const response = await api.post<{ starred: boolean }>(
         `/favorites/reviews/${reviewId}`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       setStarredIds((current) =>
         response.data.starred
@@ -183,9 +183,7 @@ export function BookDetail({
     ] = [
       api.get<Book>(`/books/${bookId}`),
       canOwn
-        ? api.get<LibraryItem[]>('/library', {
-            headers: { 'x-user-id': user.id },
-          })
+        ? api.get<LibraryItem[]>('/library')
         : null,
     ];
     Promise.all(requests)
@@ -223,7 +221,6 @@ export function BookDetail({
       const response = await api.post(
         `/books/${bookId}/purchase`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       if (response.data.checkoutUrl) {
         window.location.assign(response.data.checkoutUrl);
@@ -246,7 +243,6 @@ export function BookDetail({
       const response = await api.post<Review>(
         `/books/${book.id}/reviews`,
         { rating: reviewRating, comment: reviewComment },
-        { headers: { 'x-user-id': user.id } },
       );
       setBook({
         ...book,
@@ -278,7 +274,6 @@ export function BookDetail({
       const response = await api.patch<Review>(
         `/books/${book.id}/reviews/${reviewId}`,
         { rating: editRating, comment: editComment },
-        { headers: { 'x-user-id': user.id } },
       );
       setBook({
         ...book,
@@ -294,11 +289,15 @@ export function BookDetail({
   }
   async function removeReview(reviewId: string) {
     if (!user || !book) return;
-    if (!window.confirm('Delete this review?')) return;
+    const ok = await confirm({
+      title: 'Delete review?',
+      message: 'This review and its replies will be permanently deleted.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await api.delete(`/books/${book.id}/reviews/${reviewId}`, {
-        headers: { 'x-user-id': user.id },
-      });
+      await api.delete(`/books/${book.id}/reviews/${reviewId}`);
       setBook({
         ...book,
         reviews: (book.reviews || []).filter((item) => item.id !== reviewId),
@@ -315,7 +314,6 @@ export function BookDetail({
       const response = await api.post<ReviewReply>(
         `/books/${book.id}/reviews/${reviewId}/replies`,
         { body: replyBody.trim() },
-        { headers: { 'x-user-id': user.id } },
       );
       setBook({
         ...book,
@@ -339,7 +337,6 @@ export function BookDetail({
       await api.post(
         `/books/${book.id}/reviews/${reviewId}/report`,
         { reason: reportReason.trim() },
-        { headers: { 'x-user-id': user.id } },
       );
       setReportingReviewId(null);
       setReportReason('');
@@ -353,7 +350,6 @@ export function BookDetail({
     try {
       await api.delete(
         `/books/${book.id}/reviews/${reviewId}/replies/${replyId}`,
-        { headers: { 'x-user-id': user.id } },
       );
       setBook({
         ...book,

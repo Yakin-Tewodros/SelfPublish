@@ -21,9 +21,7 @@ export function AdminMessages({
 
   const loadThreads = useCallback(() => {
     return api
-      .get<SupportThreadSummary[]>('/admin/messages', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<SupportThreadSummary[]>('/admin/messages')
       .then((response) => {
         setThreads(response.data);
         setSelectedUserId((current) =>
@@ -33,7 +31,7 @@ export function AdminMessages({
         );
       })
       .catch((err) => onError(errorMessage(err)));
-  }, [user.id, onError]);
+  }, [onError]);
 
   useEffect(() => {
     void loadThreads();
@@ -42,9 +40,7 @@ export function AdminMessages({
   useEffect(() => {
     if (!selectedUserId) return;
     api
-      .get<SupportMessage[]>(`/admin/messages/${selectedUserId}`, {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<SupportMessage[]>(`/admin/messages/${selectedUserId}`)
       .then((response) => {
         setMessages(response.data);
         setThreads((current) =>
@@ -67,7 +63,6 @@ export function AdminMessages({
       const response = await api.post<SupportMessage>(
         `/admin/messages/${selectedUserId}`,
         { body: reply.trim() },
-        { headers: { 'x-user-id': user.id } },
       );
       setMessages((current) => [...current, response.data]);
       setReply('');

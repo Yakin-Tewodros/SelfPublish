@@ -35,7 +35,6 @@ export function BookCard({
       const response = await api.post(
         `/books/${book.id}/purchase`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       if (response.data.checkoutUrl) {
         window.location.assign(response.data.checkoutUrl);

@@ -32,6 +32,7 @@ model User {
   favoritedBy     FavoriteAuthor[] @relation("FavoritedAuthor")
   starredReviews  StarredReview[]
   reviewReports   ReviewReport[]
+  payoutRequests  PayoutRequest[]
   sessions        Session[]
   paymentAttempts PaymentAttempt[]
 
@@ -272,6 +273,22 @@ model ReviewReport {
   reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
 
   @@unique([reviewId, reporterId])
+  @@index([status, createdAt])
+}
+
+model PayoutRequest {
+  id             String   @id @default(cuid())
+  authorId       String
+  amount         Float
+  method         String
+  accountDetails String
+  status         String   @default("PENDING")
+  adminNote      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  author         User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([authorId, createdAt])
   @@index([status, createdAt])
 }
 

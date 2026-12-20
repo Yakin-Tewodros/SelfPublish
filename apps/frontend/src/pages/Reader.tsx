@@ -59,7 +59,6 @@ export function Reader({
       if (existing) return existing;
       const promise = api
         .get<Blob>(`/library/${bookId}/pages/${pageNumber}`, {
-          headers: { 'x-user-id': user.id },
           responseType: 'blob',
         })
         .then((response) => {
@@ -73,7 +72,7 @@ export function Reader({
       inFlightRef.current.set(pageNumber, promise);
       return promise;
     },
-    [bookId, user.id],
+    [bookId],
   );
 
   useEffect(() => {
@@ -93,21 +92,16 @@ export function Reader({
     const progressRequest = isAdminPreview
       ? Promise.resolve({ data: null as { pageNumber?: number } | null })
       : api
-          .get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`, {
-            headers: { 'x-user-id': user.id },
-          })
+          .get<{ pageNumber?: number } | null>(`/library/${bookId}/progress`)
           .catch(() => ({ data: null }));
 
     Promise.all([
       api.get<{ id: string; title: string; totalPages: number }>(
         `/library/${bookId}/info`,
-        { headers: { 'x-user-id': user.id } },
       ),
       progressRequest,
       api
-        .get<Bookmark[]>(`/library/${bookId}/bookmarks`, {
-          headers: { 'x-user-id': user.id },
-        })
+        .get<Bookmark[]>(`/library/${bookId}/bookmarks`)
         .catch(() => ({ data: [] as Bookmark[] })),
     ])
       .then(([infoResponse, progressResponse, bookmarksResponse]) => {
@@ -182,13 +176,12 @@ export function Reader({
             pageNumber: nextPage,
             ...(total > 0 ? { totalPages: total } : {}),
           },
-          { headers: { 'x-user-id': user.id } },
         );
       } catch (e) {
         onError(errorMessage(e));
       }
     },
-    [bookId, isAdminPreview, onError, totalPages, user.id],
+    [bookId, isAdminPreview, onError, totalPages],
   );
 
   const goTo = useCallback(
@@ -290,16 +283,13 @@ export function Reader({
   async function toggleBookmark() {
     try {
       if (isBookmarked) {
-        await api.delete(`/library/${bookId}/bookmarks/${page}`, {
-          headers: { 'x-user-id': user.id },
-        });
+        await api.delete(`/library/${bookId}/bookmarks/${page}`);
         setBookmarks((current) => current.filter((b) => b.pageNumber !== page));
         showToast(`Removed bookmark for page ${page}.`, 'info');
       } else {
         const response = await api.post<Bookmark>(
           `/library/${bookId}/bookmarks`,
           { pageNumber: page },
-          { headers: { 'x-user-id': user.id } },
         );
         setBookmarks((current) =>
           [...current, response.data].sort(
@@ -315,9 +305,7 @@ export function Reader({
 
   async function removeBookmark(pageNumber: number) {
     try {
-      await api.delete(`/library/${bookId}/bookmarks/${pageNumber}`, {
-        headers: { 'x-user-id': user.id },
-      });
+      await api.delete(`/library/${bookId}/bookmarks/${pageNumber}`);
       setBookmarks((current) =>
         current.filter((b) => b.pageNumber !== pageNumber),
       );

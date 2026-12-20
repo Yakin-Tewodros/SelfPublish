@@ -2,13 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import { Empty } from '../components/Content';
+import { useConfirm } from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
 import type { Category, User } from '../types';
 
 type AdminCategory = Category & { _count?: { books: number } };
 
 export function AdminCategories({
-  user,
   onError,
   onCategoriesChange,
 }: {
@@ -17,6 +17,7 @@ export function AdminCategories({
   onCategoriesChange?: () => void;
 }) {
   const { showToast } = useToast();
+  const { confirm } = useConfirm();
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -25,12 +26,10 @@ export function AdminCategories({
 
   const load = useCallback(() => {
     return api
-      .get<AdminCategory[]>('/admin/categories', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<AdminCategory[]>('/admin/categories')
       .then((response) => setCategories(response.data))
       .catch((err) => onError(errorMessage(err)));
-  }, [user.id, onError]);
+  }, [onError]);
 
   useEffect(() => {
     void load();
@@ -45,7 +44,6 @@ export function AdminCategories({
       await api.post(
         '/admin/categories',
         { name },
-        { headers: { 'x-user-id': user.id } },
       );
       setNewName('');
       showToast('Category created.', 'success');
@@ -67,7 +65,6 @@ export function AdminCategories({
       await api.patch(
         `/admin/categories/${id}`,
         { name },
-        { headers: { 'x-user-id': user.id } },
       );
       setEditingId(null);
       setEditingName('');
@@ -83,14 +80,17 @@ export function AdminCategories({
 
   async function removeCategory(cat: AdminCategory) {
     const count = cat._count?.books || 0;
-    const message = count
-      ? `Delete “${cat.name}”? ${count} book(s) will become uncategorized.`
-      : `Delete “${cat.name}”?`;
-    if (!window.confirm(message)) return;
+    const ok = await confirm({
+      title: `Delete “${cat.name}”?`,
+      message: count
+        ? `${count} book(s) in this category will become uncategorized.`
+        : 'This category will be removed from the catalog.',
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await api.delete(`/admin/categories/${cat.id}`, {
-        headers: { 'x-user-id': user.id },
-      });
+      await api.delete(`/admin/categories/${cat.id}`);
       showToast('Category deleted.', 'success');
       void load();
       onCategoriesChange?.();

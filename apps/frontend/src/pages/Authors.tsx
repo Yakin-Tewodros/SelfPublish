@@ -167,9 +167,7 @@ export function AuthorProfilePage({
   useEffect(() => {
     if (!user) return;
     api
-      .get<{ authors: { id: string }[] }>('/favorites', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<{ authors: { id: string }[] }>('/favorites')
       .then((response) =>
         setIsFavoriteAuthor(
           response.data.authors.some((a) => a.id === authorId),
@@ -187,7 +185,6 @@ export function AuthorProfilePage({
       const response = await api.post<{ favorited: boolean }>(
         `/favorites/authors/${authorId}`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       setIsFavoriteAuthor(response.data.favorited);
       showToast(

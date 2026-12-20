@@ -392,4 +392,22 @@ export class BooksController {
   ) {
     return this.books.toggleStarredReview(userId, reviewId);
   }
+
+  @Post('favorites/books/purchase-all')
+  purchaseWishlistBooks(@Headers('x-user-id') userId?: string) {
+    return this.books.purchaseWishlistBooks(userId);
+  }
+
+  @Get('payouts/mine')
+  getMyPayouts(@Headers('x-user-id') userId?: string) {
+    return this.books.getMyPayouts(userId);
+  }
+
+  @Post('payouts/request')
+  requestPayout(
+    @Headers('x-user-id') userId: string | undefined,
+    @Body() body: { amount?: number; method?: string; accountDetails?: string },
+  ) {
+    return this.books.requestPayout(userId, body);
+  }
 }

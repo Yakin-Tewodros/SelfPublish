@@ -36,9 +36,7 @@ export function Contact({
   const load = useCallback(() => {
     if (!user || user.role === 'ADMIN') return;
     api
-      .get<SupportMessage[]>('/support/messages', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<SupportMessage[]>('/support/messages')
       .then((response) => setMessages(response.data))
       .catch((err) => onError(errorMessage(err)));
   }, [user, onError]);
@@ -55,7 +53,6 @@ export function Contact({
       const response = await api.post<SupportMessage>(
         '/support/messages',
         { body: body.trim() },
-        { headers: { 'x-user-id': user.id } },
       );
       setMessages((current) => [...current, response.data]);
       setBody('');

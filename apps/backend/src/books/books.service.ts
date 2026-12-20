@@ -1352,4 +1352,137 @@ export class BooksService {
       update: { reason, status: 'OPEN' },
     });
   }
+
+  async purchaseWishlistBooks(userId?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'READER' && user.role !== 'AUTHOR') {
+      throw new ForbiddenException('Reader or author account required');
+    }
+    const [favorites, ownedItems] = await Promise.all([
+      this.prisma.favoriteBook.findMany({
+        where: { userId: user.id },
+        include: { book: true },
+      }),
+      this.prisma.libraryItem.findMany({
+        where: { userId: user.id },
+        select: { bookId: true },
+      }),
+    ]);
+    const ownedIds = new Set(ownedItems.map((item) => item.bookId));
+    const booksToBuy = favorites
+      .map((entry) => entry.book)
+      .filter(
+        (book) =>
+          book.status === 'APPROVED' &&
+          book.authorId !== user.id &&
+          !ownedIds.has(book.id),
+      );
+    if (!booksToBuy.length) {
+      throw new BadRequestException(
+        'No unowned approved books found in your wishlist.',
+      );
+    }
+    const total = booksToBuy.reduce((sum, book) => sum + book.price, 0);
+    const order = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.order.create({
+        data: {
+          readerId: user.id,
+          total,
+          status: 'COMPLETED',
+          items: {
+            create: booksToBuy.map((book) => ({
+              bookId: book.id,
+              price: book.price,
+            })),
+          },
+        },
+        include: { items: true },
+      });
+      await tx.libraryItem.createMany({
+        data: booksToBuy.map((book) => ({
+          userId: user.id,
+          bookId: book.id,
+        })),
+        skipDuplicates: true,
+      });
+      return created;
+    });
+    return {
+      success: true,
+      purchasedCount: booksToBuy.length,
+      total,
+      orderId: order.id,
+      bookIds: booksToBuy.map((book) => book.id),
+    };
+  }
+
+  async getMyPayouts(userId?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR') {
+      throw new ForbiddenException('Author account required');
+    }
+    const [salesAgg, requests] = await Promise.all([
+      this.prisma.orderItem.aggregate({
+        where: { book: { authorId: user.id } },
+        _sum: { price: true },
+      }),
+      this.prisma.payoutRequest.findMany({
+        where: { authorId: user.id },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    const totalEarned = salesAgg._sum.price ?? 0;
+    const paidOut = requests
+      .filter((r) => r.status === 'PAID')
+      .reduce((sum, r) => sum + r.amount, 0);
+    const pendingPayout = requests
+      .filter((r) => r.status === 'PENDING')
+      .reduce((sum, r) => sum + r.amount, 0);
+    const availableBalance = Math.max(0, totalEarned - paidOut - pendingPayout);
+    return {
+      totalEarned,
+      paidOut,
+      pendingPayout,
+      availableBalance,
+      requests,
+    };
+  }
+
+  async requestPayout(
+    userId: string | undefined,
+    body: { amount?: number; method?: string; accountDetails?: string },
+  ) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR') {
+      throw new ForbiddenException('Author account required');
+    }
+    const amount = Number(body.amount);
+    const method = typeof body.method === 'string' ? body.method.trim() : '';
+    const accountDetails =
+      typeof body.accountDetails === 'string' ? body.accountDetails.trim() : '';
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException('Enter a valid payout amount.');
+    }
+    if (!method) {
+      throw new BadRequestException('Select a payout method.');
+    }
+    if (accountDetails.length < 4) {
+      throw new BadRequestException('Enter valid account details.');
+    }
+    const summary = await this.getMyPayouts(userId);
+    if (amount > summary.availableBalance + 0.001) {
+      throw new BadRequestException(
+        'Requested amount exceeds your available balance.',
+      );
+    }
+    return this.prisma.payoutRequest.create({
+      data: {
+        authorId: user.id,
+        amount: Math.round(amount * 100) / 100,
+        method,
+        accountDetails: accountDetails.slice(0, 200),
+        status: 'PENDING',
+      },
+    });
+  }
 }

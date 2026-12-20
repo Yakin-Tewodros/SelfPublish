@@ -35,6 +35,7 @@ export class AdminController {
       pendingAdmins,
       unreadMessages,
       openReports,
+      pendingPayouts,
       publishedBooks,
       orders,
       revenue,
@@ -47,6 +48,7 @@ export class AdminController {
       }),
       this.prisma.supportMessage.count({ where: { seenByAdmin: false } }),
       this.prisma.reviewReport.count({ where: { status: 'OPEN' } }),
+      this.prisma.payoutRequest.count({ where: { status: 'PENDING' } }),
       this.prisma.book.count({ where: { status: 'APPROVED' } }),
       this.prisma.order.count(),
       this.prisma.order.aggregate({ _sum: { total: true } }),
@@ -58,6 +60,7 @@ export class AdminController {
       pendingAdmins,
       unreadMessages,
       openReports,
+      pendingPayouts,
       publishedBooks,
       orders,
       revenue: revenue._sum.total ?? 0,
@@ -448,6 +451,41 @@ export class AdminController {
     }
     await this.prisma.review.delete({ where: { id: report.reviewId } });
     return { success: true };
+  }
+
+  @Get('payouts')
+  async payouts(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.payoutRequest.findMany({
+      include: { author: { select: { id: true, name: true, email: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @Patch('payouts/:id/approve')
+  async approvePayout(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('note') note?: string,
+  ) {
+    await this.ensureAdmin(userId);
+    return this.prisma.payoutRequest.update({
+      where: { id },
+      data: { status: 'PAID', adminNote: note?.trim() || null },
+    });
+  }
+
+  @Patch('payouts/:id/reject')
+  async rejectPayout(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('note') note?: string,
+  ) {
+    await this.ensureAdmin(userId);
+    return this.prisma.payoutRequest.update({
+      where: { id },
+      data: { status: 'REJECTED', adminNote: note?.trim() || null },
+    });
   }
 
   @Get('orders')

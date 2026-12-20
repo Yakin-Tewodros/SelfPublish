@@ -40,7 +40,7 @@ export function Library({
 
   useEffect(() => {
     api
-      .get<LibraryItem[]>('/library', { headers: { 'x-user-id': user.id } })
+      .get<LibraryItem[]>('/library')
       .then((response) => setItems(response.data))
       .catch((error) => onError(errorMessage(error)));
   }, [user.id, onError]);

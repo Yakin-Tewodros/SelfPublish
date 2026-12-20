@@ -35,7 +35,7 @@ export function Admin({
   const [blockingUserId, setBlockingUserId] = useState<string | null>(null);
   const [blockReason, setBlockReason] = useState('');
   const load = useCallback(() => {
-    const headers = { headers: { 'x-user-id': user.id } };
+    const headers = {};
     return Promise.all([
       api.get<Record<string, number>>('/admin/stats', headers),
       api.get<Book[]>('/admin/books', headers),
@@ -52,7 +52,7 @@ export function Admin({
         setApplications(a.data);
       })
       .catch((e) => onError(errorMessage(e)));
-  }, [user.id, onError, onStatsChange]);
+  }, [onError, onStatsChange]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -67,7 +67,6 @@ export function Admin({
         action === 'reject'
           ? { reason: reason?.trim() || 'Please revise your submission.' }
           : {},
-        { headers: { 'x-user-id': user.id } },
       );
       if (action === 'reject') {
         setRejectingBookId(null);
@@ -88,7 +87,6 @@ export function Admin({
       await api.patch(
         `/admin/books/${book.id}/featured`,
         { featured: next },
-        { headers: { 'x-user-id': user.id } },
       );
       showToast(
         next ? 'Pinned to Home featured shelf.' : 'Removed from featured shelf.',
@@ -104,7 +102,6 @@ export function Admin({
       await api.patch(
         `/admin/users/${id}/block`,
         { reason: reason.trim() },
-        { headers: { 'x-user-id': user.id } },
       );
       setBlockingUserId(null);
       setBlockReason('');
@@ -119,7 +116,6 @@ export function Admin({
       await api.patch(
         `/admin/users/${id}/unblock`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       showToast('User unblocked.', 'success');
       void load();
@@ -132,7 +128,6 @@ export function Admin({
       await api.patch(
         `/admin/admin-applications/${id}/${action}`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       void load();
     } catch (e) {

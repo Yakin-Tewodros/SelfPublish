@@ -136,6 +136,10 @@ function App() {
         title: 'Terms of service | SelfPublish',
         description: 'Read the SelfPublish terms of service.',
       },
+      privacy: {
+        title: 'Privacy policy | SelfPublish',
+        description: 'Learn how SelfPublish collects, uses, and protects your data.',
+      },
       blocked: {
         title: 'Account blocked | SelfPublish',
         description: 'This account has been blocked by an administrator.',
@@ -163,7 +167,7 @@ function App() {
   useEffect(() => {
     if (!user || (user.role !== 'READER' && user.role !== 'AUTHOR')) return;
     api
-      .get<LibraryItem[]>('/library', { headers: { 'x-user-id': user.id } })
+      .get<LibraryItem[]>('/library')
       .then((response) =>
         setOwnedBookIds(response.data.map((item) => item.book.id)),
       )
@@ -192,7 +196,8 @@ function App() {
         (stats.pendingBooks || 0) +
           (stats.pendingAdmins || 0) +
           (stats.unreadMessages || 0) +
-          (stats.openReports || 0) >
+          (stats.openReports || 0) +
+          (stats.pendingPayouts || 0) >
           0,
       );
     },
@@ -213,18 +218,14 @@ function App() {
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
     api
-      .get<Record<string, number>>('/admin/stats', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<Record<string, number>>('/admin/stats')
       .then((response) => handleAdminStatsChange(response.data))
       .catch(() => setAdminNeedsAttention(false));
   }, [user, handleAdminStatsChange]);
   useEffect(() => {
     if (user?.role !== 'AUTHOR') return;
     api
-      .get<{ unseenRejections?: number }>('/books/stats', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<{ unseenRejections?: number }>('/books/stats')
       .then((response) =>
         setAuthorHasAlerts((response.data.unseenRejections || 0) > 0),
       )
@@ -482,14 +483,15 @@ function App() {
           onRejectionsSeen={handleAuthorRejectionsSeen}
         />
       ) : route.view === 'upload' && user ? (
-        <UploadPage user={user} categories={categories} onError={setError} />
+        <UploadPage categories={categories} onError={setError} />
       ) : route.view === 'admin' && user ? (
         route.id === 'queue' ||
         route.id === 'users' ||
         route.id === 'orders' ||
         route.id === 'messages' ||
         route.id === 'categories' ||
-        route.id === 'reports' ? (
+        route.id === 'reports' ||
+        route.id === 'payouts' ? (
           <AdminSection
             user={user}
             section={route.id}
@@ -511,12 +513,44 @@ function App() {
       ) : route.view === 'settings' && user ? (
         <AccountSettings
           user={user}
+          ownedBookIds={ownedBookIds}
           onUserChange={(nextUser) => {
             setUser(nextUser);
             localStorage.setItem('selfpublish-user', JSON.stringify(nextUser));
           }}
           onError={setError}
         />
+      ) : route.view === 'privacy' ? (
+        <InfoPage title="Privacy policy" eyebrow="YOUR PRIVACY">
+          <p>
+            SelfPublish collects only the information needed to run your
+            account, deliver books you purchase, process author payouts, and
+            provide customer support.
+          </p>
+          <p>
+            <strong>What we store:</strong> your name, email address, securely
+            hashed password, reading progress, bookmarks, reviews, wishlist, and
+            private support messages sent to administrators.
+          </p>
+          <p>
+            <strong>How it is used:</strong> we never sell your personal data.
+            Private messages are visible only to you and platform
+            administrators. Session tokens are used solely to keep you signed in
+            securely.
+          </p>
+          <p>
+            Questions or data requests? Contact us via the{' '}
+            <button
+              type="button"
+              className="author-inline-link"
+              onClick={() => navigate('contact')}
+            >
+              Contact us
+            </button>{' '}
+            page or email{' '}
+            <a href="mailto:hello@selfpublish.test">hello@selfpublish.test</a>.
+          </p>
+        </InfoPage>
       ) : route.view === 'tos' ? (
         <InfoPage title="Terms of service" eyebrow="THE AGREEMENT">
           <p>

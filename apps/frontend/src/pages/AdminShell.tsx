@@ -7,6 +7,7 @@ import { Admin } from './Admin';
 import { AdminCategories } from './AdminCategories';
 import { AdminMessages } from './AdminMessages';
 import { AdminReports } from './AdminReports';
+import { AdminPayouts } from './AdminPayouts';
 
 export function AdminSection({
   user,
@@ -16,7 +17,14 @@ export function AdminSection({
   onCategoriesChange,
 }: {
   user: User;
-  section: 'queue' | 'users' | 'orders' | 'messages' | 'categories' | 'reports';
+  section:
+    | 'queue'
+    | 'users'
+    | 'orders'
+    | 'messages'
+    | 'categories'
+    | 'reports'
+    | 'payouts';
   onError: (message: string) => void;
   onStatsChange?: (stats: Record<string, number>) => void;
   onCategoriesChange?: () => void;
@@ -25,29 +33,30 @@ export function AdminSection({
   const [pendingAdmins, setPendingAdmins] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(false);
   const [openReports, setOpenReports] = useState(false);
+  const [pendingPayouts, setPendingPayouts] = useState(false);
   const handleStatsChange = useCallback(
     (stats: Record<string, number>) => {
       setPendingBooks((stats.pendingBooks || 0) > 0);
       setPendingAdmins((stats.pendingAdmins || 0) > 0);
       setUnreadMessages((stats.unreadMessages || 0) > 0);
       setOpenReports((stats.openReports || 0) > 0);
+      setPendingPayouts((stats.pendingPayouts || 0) > 0);
       onStatsChange?.(stats);
     },
     [onStatsChange],
   );
   const refreshStats = useCallback(() => {
     api
-      .get<Record<string, number>>('/admin/stats', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<Record<string, number>>('/admin/stats')
       .then((response) => handleStatsChange(response.data))
       .catch(() => {
         setPendingBooks(false);
         setPendingAdmins(false);
         setUnreadMessages(false);
         setOpenReports(false);
+        setPendingPayouts(false);
       });
-  }, [user.id, handleStatsChange]);
+  }, [handleStatsChange]);
   useEffect(() => {
     refreshStats();
   }, [refreshStats]);
@@ -102,6 +111,13 @@ export function AdminSection({
           Reports
           {openReports && <span className="admin-alert-badge">!</span>}
         </button>
+        <button
+          className={`overview-nav-button${section === 'payouts' ? ' active' : ''}`}
+          onClick={() => navigate('admin', 'payouts')}
+        >
+          Payouts
+          {pendingPayouts && <span className="admin-alert-badge">!</span>}
+        </button>
       </aside>
       {section === 'messages' ? (
         <AdminMessages
@@ -111,6 +127,12 @@ export function AdminSection({
         />
       ) : section === 'reports' ? (
         <AdminReports
+          user={user}
+          onError={onError}
+          onStatsRefresh={refreshStats}
+        />
+      ) : section === 'payouts' ? (
+        <AdminPayouts
           user={user}
           onError={onError}
           onStatsRefresh={refreshStats}
@@ -145,9 +167,7 @@ export function AdminDashboard({
   const [stats, setStats] = useState<Record<string, number>>({});
   useEffect(() => {
     api
-      .get<Record<string, number>>('/admin/stats', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<Record<string, number>>('/admin/stats')
       .then((response) => {
         setStats(response.data);
         onStatsChange?.(response.data);
@@ -202,6 +222,15 @@ export function AdminDashboard({
         >
           Reports
           {(stats.openReports || 0) > 0 && (
+            <span className="admin-alert-badge">!</span>
+          )}
+        </button>
+        <button
+          className="overview-nav-button"
+          onClick={() => navigate('admin', 'payouts')}
+        >
+          Payouts
+          {(stats.pendingPayouts || 0) > 0 && (
             <span className="admin-alert-badge">!</span>
           )}
         </button>

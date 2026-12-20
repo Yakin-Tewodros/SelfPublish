@@ -116,6 +116,7 @@ export type View =
   | 'read'
   | 'contact'
   | 'tos'
+  | 'privacy'
   | 'settings'
   | 'blocked'
   | 'notFound';

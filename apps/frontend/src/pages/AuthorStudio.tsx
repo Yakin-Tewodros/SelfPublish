@@ -3,6 +3,8 @@ import type { FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import { BookCover } from '../components/BookCover';
 import { Empty } from '../components/Content';
+import { useConfirm } from '../components/ConfirmModal';
+import { useToast } from '../components/Toast';
 import type { Book, Category, User } from '../types';
 import { navigate } from '../utils/navigation';
 import { money, statusLabel } from '../utils/format';
@@ -18,8 +20,29 @@ export function AuthorStudio({
   onError: (message: string) => void;
   onRejectionsSeen?: () => void;
 }) {
+  const { confirm } = useConfirm();
+  const { showToast } = useToast();
   const [books, setBooks] = useState<Book[]>([]);
   const [stats, setStats] = useState({ sales: 0, earnings: 0 });
+  const [payouts, setPayouts] = useState<{
+    totalEarned: number;
+    paidOut: number;
+    pendingPayout: number;
+    availableBalance: number;
+    requests: {
+      id: string;
+      amount: number;
+      method: string;
+      accountDetails: string;
+      status: string;
+      adminNote?: string | null;
+      createdAt: string;
+    }[];
+  } | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState('');
+  const [payoutMethod, setPayoutMethod] = useState('Telebirr');
+  const [payoutAccount, setPayoutAccount] = useState('');
+  const [requestingPayout, setRequestingPayout] = useState(false);
   const [bio, setBio] = useState('');
   const [bioSaved, setBioSaved] = useState(false);
   const [savingBio, setSavingBio] = useState(false);
@@ -33,35 +56,45 @@ export function AuthorStudio({
   const load = useCallback(
     () =>
       Promise.all([
-        api.get<Book[]>('/books/mine', { headers: { 'x-user-id': user.id } }),
+        api.get<Book[]>('/books/mine'),
         api.get<{
           sales: number;
           earnings: number;
           unseenRejections?: number;
-        }>('/books/stats', {
-          headers: { 'x-user-id': user.id },
-        }),
-        api.get<{ bio?: string | null }>('/authors/me/profile', {
-          headers: { 'x-user-id': user.id },
-        }),
+        }>('/books/stats'),
+        api.get<{ bio?: string | null }>('/authors/me/profile'),
+        api.get<{
+          totalEarned: number;
+          paidOut: number;
+          pendingPayout: number;
+          availableBalance: number;
+          requests: {
+            id: string;
+            amount: number;
+            method: string;
+            accountDetails: string;
+            status: string;
+            adminNote?: string | null;
+            createdAt: string;
+          }[];
+        }>('/payouts/mine'),
       ])
-        .then(([bookResponse, statsResponse, profileResponse]) => {
-          setBooks(bookResponse.data);
-          setStats(statsResponse.data);
-          setBio(profileResponse.data.bio || '');
-          if ((statsResponse.data.unseenRejections || 0) > 0) {
-            void api
-              .post(
-                '/books/mine/seen-rejections',
-                {},
-                { headers: { 'x-user-id': user.id } },
-              )
-              .then(() => onRejectionsSeen?.())
-              .catch(() => undefined);
-          }
-        })
+        .then(
+          ([bookResponse, statsResponse, profileResponse, payoutResponse]) => {
+            setBooks(bookResponse.data);
+            setStats(statsResponse.data);
+            setBio(profileResponse.data.bio || '');
+            setPayouts(payoutResponse.data);
+            if ((statsResponse.data.unseenRejections || 0) > 0) {
+              void api
+                .post('/books/mine/seen-rejections', {})
+                .then(() => onRejectionsSeen?.())
+                .catch(() => undefined);
+            }
+          },
+        )
         .catch((e) => onError(errorMessage(e))),
-    [user.id, onError, onRejectionsSeen],
+    [onError, onRejectionsSeen],
   );
   useEffect(() => {
     void load();
@@ -96,7 +129,6 @@ export function AuthorStudio({
           price: Number(form.get('price')),
           categoryId: form.get('categoryId') || '',
         },
-        { headers: { 'x-user-id': user.id } },
       );
       setBooks((current) =>
         current.map((book) =>
@@ -115,9 +147,7 @@ export function AuthorStudio({
     data.append('cover', file);
     setSaving(true);
     try {
-      await api.patch(`/books/${bookId}/cover`, data, {
-        headers: { 'x-user-id': user.id },
-      });
+      await api.patch(`/books/${bookId}/cover`, data);
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -133,7 +163,6 @@ export function AuthorStudio({
       const response = await api.patch<{ bio?: string | null }>(
         '/authors/me/bio',
         { bio },
-        { headers: { 'x-user-id': user.id } },
       );
       setBio(response.data.bio || '');
       setBioSaved(true);
@@ -143,13 +172,42 @@ export function AuthorStudio({
       setSavingBio(false);
     }
   }
-  async function deleteBook(book: Book) {
-    if (!window.confirm(`Delete “${book.title}”?`)) return;
+  async function submitPayoutRequest(e: FormEvent) {
+    e.preventDefault();
+    const amount = Number(payoutAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      onError('Enter a valid payout amount.');
+      return;
+    }
+    setRequestingPayout(true);
     try {
-      await api.delete(`/books/${book.id}`, {
-        headers: { 'x-user-id': user.id },
+      await api.post('/payouts/request', {
+        amount,
+        method: payoutMethod,
+        accountDetails: payoutAccount.trim(),
       });
+      setPayoutAmount('');
+      setPayoutAccount('');
+      showToast('Payout request submitted.', 'success');
+      void load();
+    } catch (err) {
+      onError(errorMessage(err));
+    } finally {
+      setRequestingPayout(false);
+    }
+  }
+  async function deleteBook(book: Book) {
+    const ok = await confirm({
+      title: 'Delete submission?',
+      message: `Delete “${book.title}”? This cannot be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/books/${book.id}`);
       setBooks((current) => current.filter((item) => item.id !== book.id));
+      showToast('Book deleted.', 'success');
     } catch (e) {
       onError(errorMessage(e));
     }
@@ -255,6 +313,111 @@ export function AuthorStudio({
           </div>
         </form>
       </div>
+      {payouts && (
+        <div className="panel author-bio-panel">
+          <div className="panel-title">
+            <div>
+              <h2>Earnings &amp; payouts</h2>
+              <p className="panel-subtitle">
+                Request a payout from your available book sales balance
+              </p>
+            </div>
+            <span className="pill approved">
+              Available: {money(payouts.availableBalance)}
+            </span>
+          </div>
+          <div className="admin-role-summary" style={{ marginTop: 18 }}>
+            <div className="admin-role-chip">
+              <span>Available</span>
+              <strong>{money(payouts.availableBalance)}</strong>
+            </div>
+            <div className="admin-role-chip">
+              <span>Pending</span>
+              <strong>{money(payouts.pendingPayout)}</strong>
+            </div>
+            <div className="admin-role-chip">
+              <span>Paid out</span>
+              <strong>{money(payouts.paidOut)}</strong>
+            </div>
+          </div>
+          <form className="author-payout-form" onSubmit={submitPayoutRequest}>
+            <div className="form-row">
+              <label>
+                Amount (Birr)
+                <input
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  max={payouts.availableBalance || undefined}
+                  required
+                  value={payoutAmount}
+                  onChange={(e) => setPayoutAmount(e.target.value)}
+                  placeholder="e.g. 500"
+                />
+              </label>
+              <label>
+                Payout method
+                <select
+                  value={payoutMethod}
+                  onChange={(e) => setPayoutMethod(e.target.value)}
+                >
+                  <option value="Telebirr">Telebirr</option>
+                  <option value="CBE Birr">CBE Birr</option>
+                  <option value="Bank transfer">Bank transfer</option>
+                </select>
+              </label>
+            </div>
+            <label>
+              Account details (phone number or bank account)
+              <input
+                type="text"
+                required
+                minLength={4}
+                value={payoutAccount}
+                onChange={(e) => setPayoutAccount(e.target.value)}
+                placeholder="e.g. 09XXXXXXXX or bank account number"
+              />
+            </label>
+            <button
+              type="submit"
+              className="button dark small"
+              disabled={requestingPayout || payouts.availableBalance <= 0}
+            >
+              {requestingPayout ? 'Submitting…' : 'Request payout'}
+            </button>
+          </form>
+          {payouts.requests.length > 0 && (
+            <div className="admin-queue-list" style={{ marginTop: 18 }}>
+              {payouts.requests.map((req) => (
+                <div className="admin-queue-item" key={req.id}>
+                  <div className="admin-queue-row">
+                    <div className="admin-queue-meta">
+                      <h3>{money(req.amount)}</h3>
+                      <p>
+                        <span>{req.method}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{req.accountDetails}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {new Date(req.createdAt).toLocaleDateString()}
+                        </span>
+                      </p>
+                      {req.adminNote && (
+                        <p className="rejection-note">Note: {req.adminNote}</p>
+                      )}
+                    </div>
+                    <span
+                      className={`pill ${req.status === 'PAID' ? 'approved' : req.status.toLowerCase()}`}
+                    >
+                      {statusLabel(req.status)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="panel author-submissions-panel">
         <div className="panel-title admin-users-header">
           <div>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../services/api';
 import { Empty } from '../components/Content';
+import { useConfirm } from '../components/ConfirmModal';
 import { useToast } from '../components/Toast';
 import type { User } from '../types';
 import { navigate } from '../utils/navigation';
@@ -20,7 +21,6 @@ type ReviewReportItem = {
 };
 
 export function AdminReports({
-  user,
   onError,
   onStatsRefresh,
 }: {
@@ -29,16 +29,15 @@ export function AdminReports({
   onStatsRefresh: () => void;
 }) {
   const { showToast } = useToast();
+  const { confirm } = useConfirm();
   const [reports, setReports] = useState<ReviewReportItem[]>([]);
 
   const load = useCallback(() => {
     return api
-      .get<ReviewReportItem[]>('/admin/review-reports', {
-        headers: { 'x-user-id': user.id },
-      })
+      .get<ReviewReportItem[]>('/admin/review-reports')
       .then((response) => setReports(response.data))
       .catch((err) => onError(errorMessage(err)));
-  }, [user.id, onError]);
+  }, [onError]);
 
   useEffect(() => {
     void load();
@@ -49,7 +48,6 @@ export function AdminReports({
       await api.patch(
         `/admin/review-reports/${id}/dismiss`,
         {},
-        { headers: { 'x-user-id': user.id } },
       );
       showToast('Report dismissed.', 'info');
       void load();
@@ -60,13 +58,15 @@ export function AdminReports({
   }
 
   async function removeReview(id: string) {
-    if (!window.confirm('Delete this reported review permanently?')) return;
+    const ok = await confirm({
+      title: 'Delete reported review?',
+      message: 'This will permanently delete the flagged review.',
+      confirmLabel: 'Delete review',
+      danger: true,
+    });
+    if (!ok) return;
     try {
-      await api.patch(
-        `/admin/review-reports/${id}/remove-review`,
-        {},
-        { headers: { 'x-user-id': user.id } },
-      );
+      await api.patch(`/admin/review-reports/${id}/remove-review`, {});
       showToast('Reported review deleted.', 'success');
       void load();
       onStatsRefresh();

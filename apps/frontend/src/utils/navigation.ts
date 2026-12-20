@@ -7,6 +7,7 @@ const adminSections = new Set([
   'messages',
   'categories',
   'reports',
+  'payouts',
 ]);
 
 export function routePath(view: View, id?: string): string {
@@ -35,6 +36,8 @@ export function routePath(view: View, id?: string): string {
       return id && adminSections.has(id) ? `/admin/${id}` : '/admin';
     case 'tos':
       return '/terms';
+    case 'privacy':
+      return '/privacy';
     case 'notFound':
       return '/404';
   }
@@ -87,6 +90,8 @@ export function currentRoute(): { view: View; id?: string } {
         : { view: 'notFound' };
     case 'terms':
       return second ? { view: 'notFound' } : { view: 'tos' };
+    case 'privacy':
+      return second ? { view: 'notFound' } : { view: 'privacy' };
     default:
       return { view: 'notFound' };
   }
