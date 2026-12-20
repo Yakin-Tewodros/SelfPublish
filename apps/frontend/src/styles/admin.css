@@ -708,6 +708,29 @@
   gap: 14px;
 }
 
+.admin-category-create,
+.admin-category-edit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-category-create {
+  margin: 18px 0 22px;
+}
+.admin-category-create input,
+.admin-category-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+}
+.admin-category-edit {
+  width: 100%;
+  flex-wrap: wrap;
+}
+.admin-category-create .button {
+  white-space: nowrap;
+}
+
 .admin-thread-header {
   display: flex;
   align-items: center;

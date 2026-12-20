@@ -6,6 +6,7 @@ import type { Book, Category, User } from '../types';
 import { averageRating } from '../utils/format';
 
 export function Home({
+  featuredBooks,
   newBooks,
   popularBooks,
   user,
@@ -13,6 +14,7 @@ export function Home({
   onError,
   onBrowse,
 }: {
+  featuredBooks: Book[];
   newBooks: Book[];
   popularBooks: Book[];
   user: User | null;
@@ -49,6 +51,33 @@ export function Home({
           <div className="spark">✦</div>
         </div>
       </section>
+      {featuredBooks.length > 0 && (
+        <section className="section">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">EDITOR’S PICKS</p>
+              <h2>Featured</h2>
+            </div>
+            <button className="text-button" onClick={onBrowse}>
+              View all books →
+            </button>
+          </div>
+          <div className="book-grid">
+            {featuredBooks.slice(0, 3).map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                user={user}
+                owned={
+                  ownedBookIds.includes(book.id) ||
+                  (user?.role === 'AUTHOR' && book.author.id === user.id)
+                }
+                onError={onError}
+              />
+            ))}
+          </div>
+        </section>
+      )}
       <section className="section">
         <div className="section-heading">
           <div>
@@ -128,7 +157,12 @@ export function Browse({
   const [category, setCategory] = useState('');
   const [sort, setSort] = useState('new');
   const [items, setItems] = useState(books);
+  const [loading, setLoading] = useState(false);
   useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (active) setLoading(true);
+    }, 120);
     api
       .get<Book[]>('/books', {
         params: {
@@ -137,8 +171,20 @@ export function Browse({
           sort: sort === 'popular' ? 'popular' : undefined,
         },
       })
-      .then((r) => setItems(r.data))
-      .catch((e) => onError(errorMessage(e)));
+      .then((r) => {
+        if (active) setItems(r.data);
+      })
+      .catch((e) => {
+        if (active) onError(errorMessage(e));
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [search, category, sort, onError]);
   const sorted = [...items].sort((a, b) =>
     sort === 'rating'
@@ -204,7 +250,22 @@ export function Browse({
           </select>
         </div>
       </div>
-      {sorted.length ? (
+      {loading ? (
+        <div
+          className="book-grid browse-grid"
+          aria-busy="true"
+          aria-label="Loading books"
+        >
+          {Array.from({ length: 8 }).map((_, index) => (
+            <div className="skeleton-card" key={index}>
+              <div className="skeleton-cover" />
+              <div className="skeleton-line short" />
+              <div className="skeleton-line" />
+              <div className="skeleton-line tiny" />
+            </div>
+          ))}
+        </div>
+      ) : sorted.length ? (
         <div className="book-grid browse-grid">
           {sorted.map((book) => (
             <BookCard

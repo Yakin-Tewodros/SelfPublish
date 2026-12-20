@@ -191,10 +191,43 @@
 }
 
 @media (max-width: 500px) {
-  .book-grid,
-  .browse-grid,
   .form-row {
     grid-template-columns: 1fr;
+  }
+  .book-grid,
+  .browse-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .book-card {
+    padding: 8px;
+    border-radius: 14px;
+  }
+  .book-card .cover,
+  .browse-grid .book-card .cover,
+  .skeleton-cover {
+    height: 170px;
+    border-radius: 10px;
+  }
+  .book-meta {
+    min-height: 126px;
+    padding: 10px 2px 2px;
+  }
+  .book-meta h3 {
+    font-size: 14px;
+    min-height: 36px;
+    padding-right: 0;
+    margin-bottom: 4px;
+  }
+  .book-meta .get-button {
+    position: static;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .book-meta .price {
+    position: static;
+    margin-top: 4px;
+    font-size: 12px;
   }
   .filters {
     flex-direction: column;

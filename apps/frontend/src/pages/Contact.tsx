@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, errorMessage } from '../services/api';
 import { Empty } from '../components/Content';
+import { useToast } from '../components/Toast';
 import type { SupportMessage, User } from '../types';
 import { navigate } from '../utils/navigation';
 
@@ -12,8 +13,24 @@ export function Contact({
   user: User | null;
   onError: (message: string) => void;
 }) {
+  const { showToast } = useToast();
   const [messages, setMessages] = useState<SupportMessage[]>([]);
-  const [body, setBody] = useState('');
+  const contactDraftKey = 'selfpublish-draft-contact';
+  const [body, setBody] = useState(() => {
+    try {
+      return localStorage.getItem(contactDraftKey) || '';
+    } catch {
+      return '';
+    }
+  });
+  useEffect(() => {
+    try {
+      if (body) localStorage.setItem(contactDraftKey, body);
+      else localStorage.removeItem(contactDraftKey);
+    } catch {
+      // ignore storage errors
+    }
+  }, [body]);
   const [sending, setSending] = useState(false);
 
   const load = useCallback(() => {
@@ -42,6 +59,12 @@ export function Contact({
       );
       setMessages((current) => [...current, response.data]);
       setBody('');
+      try {
+        localStorage.removeItem(contactDraftKey);
+      } catch {
+        // ignore storage errors
+      }
+      showToast('Message sent to admins.', 'success');
     } catch (err) {
       onError(errorMessage(err));
     } finally {

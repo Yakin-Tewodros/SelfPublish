@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../services/api';
+import { useToast } from '../components/Toast';
 import type { AdminOrder, Book, User } from '../types';
 import { navigate } from '../utils/navigation';
 import { money, statusLabel } from '../utils/format';
@@ -17,6 +18,7 @@ export function Admin({
   onError: (message: string) => void;
   onStatsChange?: (stats: Record<string, number>) => void;
 }) {
+  const { showToast } = useToast();
   const [stats, setStats] = useState<Record<string, number>>({});
   const [books, setBooks] = useState<Book[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -71,6 +73,27 @@ export function Admin({
         setRejectingBookId(null);
         setRejectReason('');
       }
+      showToast(
+        action === 'approve' ? 'Book approved.' : 'Book rejected.',
+        'success',
+      );
+      void load();
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }
+  async function toggleFeatured(book: Book) {
+    try {
+      const next = !book.featured;
+      await api.patch(
+        `/admin/books/${book.id}/featured`,
+        { featured: next },
+        { headers: { 'x-user-id': user.id } },
+      );
+      showToast(
+        next ? 'Pinned to Home featured shelf.' : 'Removed from featured shelf.',
+        'success',
+      );
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -85,6 +108,7 @@ export function Admin({
       );
       setBlockingUserId(null);
       setBlockReason('');
+      showToast('User blocked.', 'success');
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -97,6 +121,7 @@ export function Admin({
         {},
         { headers: { 'x-user-id': user.id } },
       );
+      showToast('User unblocked.', 'success');
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -281,9 +306,21 @@ export function Admin({
                         )}
                       </div>
                       <div className="moderation-actions">
+                        {book.featured && (
+                          <span className="pill approved">Featured</span>
+                        )}
                         <span className={`pill ${book.status.toLowerCase()}`}>
                           {statusLabel(book.status)}
                         </span>
+                        {book.status === 'APPROVED' && (
+                          <button
+                            type="button"
+                            className="button ghost small"
+                            onClick={() => void toggleFeatured(book)}
+                          >
+                            {book.featured ? 'Unpin' : 'Pin'}
+                          </button>
+                        )}
                         <button
                           className="button ghost small"
                           onClick={() => navigate('read', book.id)}

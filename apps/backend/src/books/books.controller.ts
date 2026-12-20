@@ -125,6 +125,16 @@ export class BooksController {
     return this.books.addReviewReply(userId, id, reviewId, body);
   }
 
+  @Post('books/:id/reviews/:reviewId/report')
+  reportReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Param('reviewId') reviewId: string,
+    @Body('reason') reason?: string,
+  ) {
+    return this.books.reportReview(userId, id, reviewId, reason);
+  }
+
   @Delete('books/:id/reviews/:reviewId/replies/:replyId')
   deleteReviewReply(
     @Headers('x-user-id') userId: string | undefined,
@@ -210,6 +220,27 @@ export class BooksController {
     @UploadedFiles() files?: { cover?: UploadedAsset[] },
   ) {
     return this.books.updateCover(userId, id, files?.cover?.[0]);
+  }
+
+  @Get('books/:id/sample/info')
+  getSampleBookInfo(@Param('id') id: string) {
+    return this.books.getSampleBookInfo(id);
+  }
+
+  @Get('books/:id/sample/pages/:page')
+  @Header('Content-Type', 'image/png')
+  @Header('Content-Disposition', 'inline')
+  @Header('Cache-Control', 'public, max-age=86400')
+  async getSampleRenderedPage(
+    @Param('id') id: string,
+    @Param('page') page: string,
+  ) {
+    const file = await this.books.getSampleRenderedPage(id, page);
+    return new StreamableFile(file.stream, {
+      type: 'image/png',
+      disposition: 'inline',
+      length: file.size,
+    });
   }
 
   @Get('books/:id')
@@ -305,5 +336,60 @@ export class BooksController {
       body.pageNumber,
       body.totalPages,
     );
+  }
+
+  @Get('library/:bookId/bookmarks')
+  getBookmarks(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+  ) {
+    return this.books.getBookmarks(userId, bookId);
+  }
+
+  @Post('library/:bookId/bookmarks')
+  addBookmark(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+    @Body() body: { pageNumber?: number; label?: string },
+  ) {
+    return this.books.addBookmark(userId, bookId, body);
+  }
+
+  @Delete('library/:bookId/bookmarks/:pageNumber')
+  deleteBookmark(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+    @Param('pageNumber') pageNumber: string,
+  ) {
+    return this.books.deleteBookmark(userId, bookId, pageNumber);
+  }
+
+  @Get('favorites')
+  getFavorites(@Headers('x-user-id') userId?: string) {
+    return this.books.getFavorites(userId);
+  }
+
+  @Post('favorites/books/:bookId')
+  toggleFavoriteBook(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('bookId') bookId: string,
+  ) {
+    return this.books.toggleFavoriteBook(userId, bookId);
+  }
+
+  @Post('favorites/authors/:authorId')
+  toggleFavoriteAuthor(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('authorId') authorId: string,
+  ) {
+    return this.books.toggleFavoriteAuthor(userId, authorId);
+  }
+
+  @Post('favorites/reviews/:reviewId')
+  toggleStarredReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('reviewId') reviewId: string,
+  ) {
+    return this.books.toggleStarredReview(userId, reviewId);
   }
 }

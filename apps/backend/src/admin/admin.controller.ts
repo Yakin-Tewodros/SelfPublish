@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
@@ -33,6 +34,7 @@ export class AdminController {
       pendingBooks,
       pendingAdmins,
       unreadMessages,
+      openReports,
       publishedBooks,
       orders,
       revenue,
@@ -44,6 +46,7 @@ export class AdminController {
         where: { role: 'ADMIN', accountStatus: 'PENDING' },
       }),
       this.prisma.supportMessage.count({ where: { seenByAdmin: false } }),
+      this.prisma.reviewReport.count({ where: { status: 'OPEN' } }),
       this.prisma.book.count({ where: { status: 'APPROVED' } }),
       this.prisma.order.count(),
       this.prisma.order.aggregate({ _sum: { total: true } }),
@@ -54,6 +57,7 @@ export class AdminController {
       pendingBooks,
       pendingAdmins,
       unreadMessages,
+      openReports,
       publishedBooks,
       orders,
       revenue: revenue._sum.total ?? 0,
@@ -102,6 +106,107 @@ export class AdminController {
       },
     });
     return book;
+  }
+
+  @Patch('books/:id/featured')
+  async setFeatured(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('featured') featured?: boolean,
+  ) {
+    await this.ensureAdmin(userId);
+    return this.prisma.book.update({
+      where: { id },
+      data: { featured: Boolean(featured) },
+      include: { author: { select: { id: true, name: true } }, category: true },
+    });
+  }
+
+  @Get('categories')
+  async categories(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.category.findMany({
+      include: { _count: { select: { books: true } } },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  @Post('categories')
+  async createCategory(
+    @Headers('x-user-id') userId: string | undefined,
+    @Body('name') nameInput?: string,
+  ) {
+    await this.ensureAdmin(userId);
+    const name = typeof nameInput === 'string' ? nameInput.trim() : '';
+    if (name.length < 2) {
+      throw new BadRequestException(
+        'Category name must be at least 2 characters.',
+      );
+    }
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    if (!slug) {
+      throw new BadRequestException('Category name must include letters.');
+    }
+    const existing = await this.prisma.category.findFirst({
+      where: { OR: [{ name }, { slug }] },
+    });
+    if (existing) {
+      throw new BadRequestException('A category with that name already exists.');
+    }
+    return this.prisma.category.create({
+      data: { name, slug },
+      include: { _count: { select: { books: true } } },
+    });
+  }
+
+  @Patch('categories/:id')
+  async updateCategory(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('name') nameInput?: string,
+  ) {
+    await this.ensureAdmin(userId);
+    const name = typeof nameInput === 'string' ? nameInput.trim() : '';
+    if (name.length < 2) {
+      throw new BadRequestException(
+        'Category name must be at least 2 characters.',
+      );
+    }
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    if (!slug) {
+      throw new BadRequestException('Category name must include letters.');
+    }
+    const conflict = await this.prisma.category.findFirst({
+      where: { id: { not: id }, OR: [{ name }, { slug }] },
+    });
+    if (conflict) {
+      throw new BadRequestException('Another category already uses that name.');
+    }
+    return this.prisma.category.update({
+      where: { id },
+      data: { name, slug },
+      include: { _count: { select: { books: true } } },
+    });
+  }
+
+  @Delete('categories/:id')
+  async deleteCategory(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
+    await this.ensureAdmin(userId);
+    await this.prisma.book.updateMany({
+      where: { categoryId: id },
+      data: { categoryId: null },
+    });
+    await this.prisma.category.delete({ where: { id } });
+    return { success: true };
   }
 
   @Get('users')
@@ -296,6 +401,53 @@ export class AdminController {
       },
       include: { sender: { select: { id: true, name: true, role: true } } },
     });
+  }
+
+  @Get('review-reports')
+  async reviewReports(@Headers('x-user-id') userId?: string) {
+    await this.ensureAdmin(userId);
+    return this.prisma.reviewReport.findMany({
+      where: { status: 'OPEN' },
+      include: {
+        reporter: { select: { id: true, name: true, email: true } },
+        review: {
+          include: {
+            user: { select: { id: true, name: true, email: true } },
+            book: { select: { id: true, title: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @Patch('review-reports/:id/dismiss')
+  async dismissReport(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
+    await this.ensureAdmin(userId);
+    return this.prisma.reviewReport.update({
+      where: { id },
+      data: { status: 'DISMISSED' },
+    });
+  }
+
+  @Patch('review-reports/:id/remove-review')
+  async removeReportedReview(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
+    await this.ensureAdmin(userId);
+    const report = await this.prisma.reviewReport.findUnique({
+      where: { id },
+      select: { reviewId: true },
+    });
+    if (!report) {
+      throw new BadRequestException('Report not found');
+    }
+    await this.prisma.review.delete({ where: { id: report.reviewId } });
+    return { success: true };
   }
 
   @Get('orders')

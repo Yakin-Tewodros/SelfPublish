@@ -29,6 +29,7 @@ export function AuthorStudio({
   const [statusFilter, setStatusFilter] = useState<
     'ALL' | 'APPROVED' | 'PENDING' | 'REJECTED'
   >('ALL');
+  const [coverDragActive, setCoverDragActive] = useState(false);
   const load = useCallback(
     () =>
       Promise.all([
@@ -365,7 +366,25 @@ export function AuthorStudio({
                         </select>
                       </label>
                     </div>
-                    <label className="file-drop">
+                    <label
+                      className={`file-drop${coverDragActive ? ' is-drag-active' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setCoverDragActive(true);
+                      }}
+                      onDragLeave={() => setCoverDragActive(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setCoverDragActive(false);
+                        const file = e.dataTransfer.files?.[0];
+                        if (!file) return;
+                        if (file.type.startsWith('image/')) {
+                          void uploadCover(book.id, file);
+                        } else {
+                          onError('Please drop a PNG, JPEG, or WebP image.');
+                        }
+                      }}
+                    >
                       Book cover image (optional)
                       <input
                         type="file"
@@ -376,7 +395,12 @@ export function AuthorStudio({
                           if (file) void uploadCover(book.id, file);
                         }}
                       />
-                      <span>Choose a replacement cover</span>
+                      <span>
+                        Drag &amp; drop a cover image here, or click to choose
+                      </span>
+                      <div className="upload-cover-preview">
+                        <BookCover book={book} />
+                      </div>
                     </label>
                     <div className="moderation-actions">
                       <button className="button dark small" disabled={saving}>
@@ -409,6 +433,28 @@ export function AuthorStudio({
                       {money(book.price)} ·{' '}
                       {new Date(book.createdAt).toLocaleDateString()}
                     </p>
+                    <div className="author-book-metrics">
+                      <span>
+                        <strong>{book.salesCount || 0}</strong>{' '}
+                        {book.salesCount === 1 ? 'sale' : 'sales'}
+                      </span>
+                      <span>
+                        <strong>{money(book.revenue || 0)}</strong> earned
+                      </span>
+                      <span>
+                        {book.averageRating ? (
+                          <>
+                            <span className="stars" aria-hidden="true">
+                              ★
+                            </span>{' '}
+                            <strong>{book.averageRating.toFixed(1)}</strong> (
+                            {book.reviewCount || 0})
+                          </>
+                        ) : (
+                          'No reviews yet'
+                        )}
+                      </span>
+                    </div>
                     {book.status === 'REJECTED' && book.rejectionNote && (
                       <div className="author-rejection-banner">
                         <strong>Feedback:</strong> {book.rejectionNote}
@@ -416,6 +462,13 @@ export function AuthorStudio({
                     )}
                   </div>
                   <div className="submission-actions">
+                    <button
+                      type="button"
+                      className="button ghost small"
+                      onClick={() => navigate('read', book.id)}
+                    >
+                      Read
+                    </button>
                     {book.status === 'APPROVED' && (
                       <button
                         type="button"

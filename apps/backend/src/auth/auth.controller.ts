@@ -5,6 +5,7 @@ import {
   ForbiddenException,
   Get,
   Headers,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -221,6 +222,73 @@ export class AuthController {
     if (session.user.accountStatus !== 'APPROVED')
       throw new BadRequestException('Session is invalid or expired');
     return this.userResponse(session.user, token);
+  }
+
+  @Patch('profile')
+  async updateProfile(
+    @Headers('x-auth-token') token: string | undefined,
+    @Body('name') nameInput?: string,
+  ) {
+    if (!token)
+      throw new BadRequestException('Authentication token is required');
+    const session = await this.prisma.session.findUnique({
+      where: { token },
+      include: { user: true },
+    });
+    if (
+      !session ||
+      session.expiresAt <= new Date() ||
+      session.user.accountStatus !== 'APPROVED'
+    ) {
+      throw new BadRequestException('Session is invalid or expired');
+    }
+    const name = nameInput?.trim() ?? '';
+    const nameError = validateUsername(name);
+    if (nameError) throw new BadRequestException(nameError);
+    const updated = await this.prisma.user.update({
+      where: { id: session.user.id },
+      data: { name },
+    });
+    return this.userResponse(updated, token);
+  }
+
+  @Patch('password')
+  async updatePassword(
+    @Headers('x-auth-token') token: string | undefined,
+    @Body() body: { currentPassword?: string; newPassword?: string },
+  ) {
+    if (!token)
+      throw new BadRequestException('Authentication token is required');
+    const session = await this.prisma.session.findUnique({
+      where: { token },
+      include: { user: true },
+    });
+    if (
+      !session ||
+      session.expiresAt <= new Date() ||
+      session.user.accountStatus !== 'APPROVED'
+    ) {
+      throw new BadRequestException('Session is invalid or expired');
+    }
+    const newPassword = body.newPassword ?? '';
+    if (newPassword.length < 4) {
+      throw new BadRequestException(
+        'New password must be at least 4 characters',
+      );
+    }
+    if (session.user.passwordHash) {
+      if (
+        !body.currentPassword ||
+        !verifyPassword(body.currentPassword, session.user.passwordHash)
+      ) {
+        throw new BadRequestException('Current password is incorrect');
+      }
+    }
+    await this.prisma.user.update({
+      where: { id: session.user.id },
+      data: { passwordHash: hashPassword(newPassword) },
+    });
+    return { success: true };
   }
 
   @Post('logout')

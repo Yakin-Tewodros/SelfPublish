@@ -1,6 +1,13 @@
 import type { View } from '../types';
 
-const adminSections = new Set(['queue', 'users', 'orders', 'messages']);
+const adminSections = new Set([
+  'queue',
+  'users',
+  'orders',
+  'messages',
+  'categories',
+  'reports',
+]);
 
 export function routePath(view: View, id?: string): string {
   switch (view) {
@@ -17,6 +24,7 @@ export function routePath(view: View, id?: string): string {
     case 'author':
     case 'upload':
     case 'contact':
+    case 'settings':
     case 'blocked':
       return `/${view}`;
     case 'detail':
@@ -61,6 +69,7 @@ export function currentRoute(): { view: View; id?: string } {
     case 'author':
     case 'upload':
     case 'contact':
+    case 'settings':
     case 'blocked':
       return second ? { view: 'notFound' } : { view: first };
     case 'authors':

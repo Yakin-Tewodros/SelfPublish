@@ -279,6 +279,7 @@
 .page-turn-hint {
   position: absolute;
   top: 50%;
+  z-index: 2;
   transform: translateY(-50%);
   width: 50px;
   height: 50px;
@@ -335,6 +336,146 @@
 .pdf-reader.is-zoomed .pdf-reader-canvas {
   width: calc(780px * var(--zoom-ratio, 1));
   max-width: none;
+}
+
+.reader-theme-group {
+  gap: 5px;
+  padding: 4px 6px;
+}
+.reader-theme-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(31, 41, 38, 0.25);
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.reader-theme-dot.light {
+  background: #f8f6f1;
+}
+.reader-theme-dot.sepia {
+  background: #e8dcc4;
+}
+.reader-theme-dot.dark {
+  background: #232726;
+}
+.reader-theme-dot.active {
+  border-color: var(--orange);
+  box-shadow: 0 0 0 2px rgba(217, 107, 78, 0.28);
+  transform: scale(1.08);
+}
+
+/* Sepia theme */
+.reader-page.theme-sepia {
+  background:
+    radial-gradient(circle at 50% 0%, #f1e6d2 0%, #e1d2b6 70%), #e1d2b6;
+}
+.reader-page.theme-sepia .reader-header {
+  background: rgba(242, 232, 212, 0.92);
+}
+.reader-page.theme-sepia .pdf-reader-canvas {
+  filter: sepia(0.28) brightness(0.97) contrast(0.98);
+}
+
+/* Dark theme */
+.reader-page.theme-dark {
+  background: #171a19;
+  color: #e8ecea;
+}
+.reader-page.theme-dark .reader-header {
+  background: rgba(26, 30, 29, 0.92);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+.reader-page.theme-dark .reader-title-button,
+.reader-page.theme-dark .reader-back-button,
+.reader-page.theme-dark .reader-icon-button,
+.reader-page.theme-dark .zoom-value,
+.reader-page.theme-dark .reader-mobile-count {
+  color: #e8ecea;
+}
+.reader-page.theme-dark .reader-meta,
+.reader-page.theme-dark .reader-page-field,
+.reader-page.theme-dark .reader-page-total {
+  color: #9ba5a0;
+}
+.reader-page.theme-dark .reader-back-button,
+.reader-page.theme-dark .reader-control-group {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+.reader-page.theme-dark .reader-page-field input {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e8ecea;
+}
+.reader-page.theme-dark .reader-go-button {
+  background: var(--orange);
+  color: white;
+}
+.reader-page.theme-dark .pdf-reader-canvas {
+  filter: invert(0.88) hue-rotate(180deg) brightness(0.94);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.reader-page.theme-dark .reader-mobile-nav {
+  background: rgba(26, 30, 29, 0.95);
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+.reader-icon-button.active {
+  color: var(--orange);
+}
+.reader-bookmarks-drawer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 10px clamp(14px, 4vw, 32px) 14px;
+  border-top: 1px solid rgba(31, 41, 38, 0.08);
+}
+.reader-bookmarks-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.reader-bookmarks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.reader-bookmark-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.8);
+  font: 12px var(--mono);
+}
+.reader-bookmark-chip .text-button {
+  padding: 0;
+  color: var(--ink);
+}
+.reader-bookmarks-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reader-page.theme-dark .reader-bookmarks-drawer {
+  border-top-color: rgba(255, 255, 255, 0.08);
+}
+.reader-page.theme-dark .reader-bookmark-chip {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.reader-page.theme-dark .reader-bookmark-chip .text-button {
+  color: #e8ecea;
+}
+
+.reader-page.theme-dark .reader-mobile-nav .button {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #e8ecea;
 }
 
 iframe {

@@ -27,7 +27,7 @@ export type Review = {
   rating: number;
   comment?: string | null;
   createdAt: string;
-  user: { id?: string; name: string };
+  user: { id?: string; name: string; role?: Role };
   replies?: ReviewReply[];
 };
 export type SupportMessage = {
@@ -59,7 +59,12 @@ export type Book = {
   coverUrl?: string | null;
   rejectionNote?: string | null;
   rejectionSeen?: boolean;
+  featured?: boolean;
   reviews?: Review[];
+  salesCount?: number;
+  revenue?: number;
+  reviewCount?: number;
+  averageRating?: number | null;
 };
 export type AuthorSummary = {
   id: string;
@@ -78,6 +83,13 @@ export type AuthorProfile = {
   bio?: string | null;
   createdAt: string;
   books: Book[];
+};
+export type Bookmark = {
+  id: string;
+  bookId: string;
+  pageNumber: number;
+  label?: string | null;
+  createdAt: string;
 };
 export type ReadingProgressInfo = {
   pageNumber: number;
@@ -104,5 +116,6 @@ export type View =
   | 'read'
   | 'contact'
   | 'tos'
+  | 'settings'
   | 'blocked'
   | 'notFound';

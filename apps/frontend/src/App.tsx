@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, blockedReasonFromError, errorMessage } from './services/api';
 import { InfoPage } from './components/Content';
 import { Footer } from './components/Footer';
+import { useToast } from './components/Toast';
 import {
   GoogleTranslateMount,
   LanguageSelect,
@@ -14,6 +15,7 @@ import { AdminDashboard, AdminSection } from './pages/AdminShell';
 import { AuthorStudio } from './pages/AuthorStudio';
 import { AuthorProfilePage, AuthorsList } from './pages/Authors';
 import { Contact } from './pages/Contact';
+import { AccountSettings } from './pages/AccountSettings';
 import { Browse, Home } from './pages/Catalog';
 import { BookDetail } from './pages/BookDetail';
 import type { AuthResponse, Book, Category, LibraryItem, User } from './types';
@@ -36,6 +38,7 @@ function loadSavedUser(): User | null {
 const initialUser = loadSavedUser();
 
 function App() {
+  const { showToast } = useToast();
   const [user, setUser] = useState<User | null>(initialUser);
   const [route, setRoute] = useState(currentRoute());
   const [books, setBooks] = useState<Book[]>([]);
@@ -43,7 +46,12 @@ function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [error, setError] = useState('');
+  const setError = useCallback(
+    (message: string) => {
+      if (message) showToast(message, 'error');
+    },
+    [showToast],
+  );
   const [ownedBookIds, setOwnedBookIds] = useState<string[]>([]);
   const [adminNeedsAttention, setAdminNeedsAttention] = useState(false);
   const [authorHasAlerts, setAuthorHasAlerts] = useState(false);
@@ -52,7 +60,6 @@ function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setError('');
       setRoute(currentRoute());
     };
     window.addEventListener('popstate', onPopState);
@@ -121,6 +128,10 @@ function App() {
         title: 'Contact | SelfPublish',
         description: 'Contact the SelfPublish team.',
       },
+      settings: {
+        title: 'Account settings | SelfPublish',
+        description: 'Manage your SelfPublish account and favorites.',
+      },
       tos: {
         title: 'Terms of service | SelfPublish',
         description: 'Read the SelfPublish terms of service.',
@@ -180,7 +191,8 @@ function App() {
       setAdminNeedsAttention(
         (stats.pendingBooks || 0) +
           (stats.pendingAdmins || 0) +
-          (stats.unreadMessages || 0) >
+          (stats.unreadMessages || 0) +
+          (stats.openReports || 0) >
           0,
       );
     },
@@ -265,7 +277,7 @@ function App() {
         setError(errorMessage(e, 'The marketplace is unavailable right now.')),
       )
       .finally(() => setLoading(false));
-  }, [handleBlocked]);
+  }, [handleBlocked, setError]);
 
   function login(nextUser: AuthResponse) {
     setUser(nextUser);
@@ -283,7 +295,18 @@ function App() {
     localStorage.removeItem('selfpublish-token');
     navigate('home');
   }
+  const refreshCategories = useCallback(() => {
+    api
+      .get<Category[]>('/categories')
+      .then((response) => setCategories(response.data))
+      .catch(() => undefined);
+    api
+      .get<Book[]>('/books')
+      .then((response) => setBooks(response.data))
+      .catch(() => undefined);
+  }, []);
   const visibleBooks = books.slice(0, 3);
+  const featuredBooks = books.filter((book) => book.featured);
   const isWakingUp = loading && elapsedSeconds >= 2;
   const remainingSeconds = Math.max(0, 60 - elapsedSeconds);
   const formattedCountdown = `${Math.floor(remainingSeconds / 60)}:${String(
@@ -300,7 +323,7 @@ function App() {
           onClick={() => navigate('home')}
         >
           <span className="brand-mark">
-            <img src="../public/favicon.svg" alt="SelfPublish" />
+            <img src="../public/favicon.svg" alt="SelfPublish logo" />
           </span>
           <span>SelfPublish</span>
         </button>
@@ -354,18 +377,25 @@ function App() {
           <LanguageSelect />
           {user ? (
             <>
-              <span className="user-name notranslate" translate="no">
-                {user.name}
-              </span>
-              <span
-                className="profile-avatar"
-                aria-label={`${user.name} profile`}
+              <button
+                type="button"
+                className="account-profile-button"
+                onClick={() => navigate('settings')}
+                title="Account settings & favorites"
               >
-                <svg viewBox="0 0 32 32" aria-hidden="true">
-                  <circle cx="16" cy="10" r="5" />
-                  <path d="M6 28c1.4-6.1 4.8-9 10-9s8.6 2.9 10 9" />
-                </svg>
-              </span>
+                <span className="user-name notranslate" translate="no">
+                  {user.name}
+                </span>
+                <span
+                  className="profile-avatar"
+                  aria-label={`${user.name} profile`}
+                >
+                  <svg viewBox="0 0 32 32" aria-hidden="true">
+                    <circle cx="16" cy="10" r="5" />
+                    <path d="M6 28c1.4-6.1 4.8-9 10-9s8.6 2.9 10 9" />
+                  </svg>
+                </span>
+              </button>
               <button className="button ghost small" onClick={logout}>
                 Sign out
               </button>
@@ -389,12 +419,6 @@ function App() {
               ? `~${formattedCountdown} left`
               : 'almost there!'}
           </span>
-        </div>
-      )}
-      {error && (
-        <div className="alert error">
-          {error}
-          <button onClick={() => setError('')}>×</button>
         </div>
       )}
       {loading && route.view === 'home' ? (
@@ -463,12 +487,15 @@ function App() {
         route.id === 'queue' ||
         route.id === 'users' ||
         route.id === 'orders' ||
-        route.id === 'messages' ? (
+        route.id === 'messages' ||
+        route.id === 'categories' ||
+        route.id === 'reports' ? (
           <AdminSection
             user={user}
             section={route.id}
             onError={setError}
             onStatsChange={handleAdminStatsChange}
+            onCategoriesChange={refreshCategories}
           />
         ) : (
           <AdminDashboard
@@ -481,6 +508,15 @@ function App() {
         <Reader user={user} bookId={route.id} onError={setError} />
       ) : route.view === 'contact' ? (
         <Contact user={user} onError={setError} />
+      ) : route.view === 'settings' && user ? (
+        <AccountSettings
+          user={user}
+          onUserChange={(nextUser) => {
+            setUser(nextUser);
+            localStorage.setItem('selfpublish-user', JSON.stringify(nextUser));
+          }}
+          onError={setError}
+        />
       ) : route.view === 'tos' ? (
         <InfoPage title="Terms of service" eyebrow="THE AGREEMENT">
           <p>
@@ -519,6 +555,7 @@ function App() {
         </InfoPage>
       ) : (
         <Home
+          featuredBooks={featuredBooks}
           newBooks={visibleBooks}
           popularBooks={popularBooks}
           user={user}

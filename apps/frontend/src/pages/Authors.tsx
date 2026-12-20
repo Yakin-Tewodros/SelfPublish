@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../services/api';
 import { BookCard } from '../components/BookCard';
 import { Empty } from '../components/Content';
+import { useToast } from '../components/Toast';
 import type { AuthorProfile, AuthorSummary, User } from '../types';
 import { navigate } from '../utils/navigation';
 import { setPageMetadata } from '../utils/seo';
@@ -158,8 +159,47 @@ export function AuthorProfilePage({
   ownedBookIds: string[];
   onError: (message: string) => void;
 }) {
+  const { showToast } = useToast();
   const [profile, setProfile] = useState<AuthorProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isFavoriteAuthor, setIsFavoriteAuthor] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    api
+      .get<{ authors: { id: string }[] }>('/favorites', {
+        headers: { 'x-user-id': user.id },
+      })
+      .then((response) =>
+        setIsFavoriteAuthor(
+          response.data.authors.some((a) => a.id === authorId),
+        ),
+      )
+      .catch(() => undefined);
+  }, [user, authorId]);
+
+  async function toggleFavoriteAuthor() {
+    if (!user) {
+      navigate('login');
+      return;
+    }
+    try {
+      const response = await api.post<{ favorited: boolean }>(
+        `/favorites/authors/${authorId}`,
+        {},
+        { headers: { 'x-user-id': user.id } },
+      );
+      setIsFavoriteAuthor(response.data.favorited);
+      showToast(
+        response.data.favorited
+          ? 'Added to favorite authors.'
+          : 'Removed from favorite authors.',
+        'success',
+      );
+    } catch (err) {
+      onError(errorMessage(err));
+    }
+  }
 
   useEffect(() => {
     api
@@ -223,13 +263,21 @@ export function AuthorProfilePage({
           >
             {profile.bio || DEFAULT_AUTHOR_BIO}
           </p>
-          {isSelf && (
+          {isSelf ? (
             <button
               type="button"
               className="button ghost small"
               onClick={() => navigate('author')}
             >
               Edit bio in Author studio
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`button ghost small favorite-toggle${isFavoriteAuthor ? ' active' : ''}`}
+              onClick={() => void toggleFavoriteAuthor()}
+            >
+              {isFavoriteAuthor ? '♥ Favorite author' : '♡ Favorite author'}
             </button>
           )}
         </div>

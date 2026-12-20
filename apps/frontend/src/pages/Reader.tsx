@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, MouseEvent } from 'react';
+import type { CSSProperties, FormEvent, MouseEvent, TouchEvent } from 'react';
 import { api, errorMessage } from '../services/api';
-import type { User } from '../types';
+import { useToast } from '../components/Toast';
+import type { Bookmark, User } from '../types';
 import { navigate } from '../utils/navigation';
 
 const BASE_ZOOM = 100;
@@ -9,6 +10,19 @@ const MIN_ZOOM = 60;
 const MAX_ZOOM = 200;
 const ZOOM_STEP = 15;
 const PREFETCH_AHEAD = 3;
+type ReaderTheme = 'light' | 'sepia' | 'dark';
+
+function loadReaderTheme(): ReaderTheme {
+  try {
+    const saved = localStorage.getItem('selfpublish-reader-theme');
+    if (saved === 'light' || saved === 'sepia' || saved === 'dark') {
+      return saved;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'light';
+}
 
 export function Reader({
   user,
@@ -19,13 +33,20 @@ export function Reader({
   bookId: string;
   onError: (message: string) => void;
 }) {
+  const { showToast } = useToast();
   const [bookTitle, setBookTitle] = useState('');
   const [page, setPage] = useState(1);
   const [pageInput, setPageInput] = useState('1');
   const [totalPages, setTotalPages] = useState(0);
   const [pageSrc, setPageSrc] = useState('');
   const [ready, setReady] = useState(false);
+  const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
+  const [bookmarksOpen, setBookmarksOpen] = useState(false);
   const [zoomPercent, setZoomPercent] = useState(BASE_ZOOM);
+  const [theme, setTheme] = useState<ReaderTheme>(loadReaderTheme);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const readerRef = useRef<HTMLElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const pageCacheRef = useRef<Map<number, string>>(new Map());
   const inFlightRef = useRef<Map<number, Promise<string>>>(new Map());
   const isAdminPreview = user.role === 'ADMIN';
@@ -83,8 +104,13 @@ export function Reader({
         { headers: { 'x-user-id': user.id } },
       ),
       progressRequest,
+      api
+        .get<Bookmark[]>(`/library/${bookId}/bookmarks`, {
+          headers: { 'x-user-id': user.id },
+        })
+        .catch(() => ({ data: [] as Bookmark[] })),
     ])
-      .then(([infoResponse, progressResponse]) => {
+      .then(([infoResponse, progressResponse, bookmarksResponse]) => {
         if (cancelled) return;
         const total = Math.max(1, infoResponse.data.totalPages || 1);
         const initialPage = Math.min(
@@ -95,6 +121,7 @@ export function Reader({
         setTotalPages(total);
         setPage(initialPage);
         setPageInput(String(initialPage));
+        setBookmarks(bookmarksResponse.data);
         setReady(true);
       })
       .catch((e) => {
@@ -193,6 +220,56 @@ export function Reader({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [goTo, page, totalPages]);
 
+  useEffect(() => {
+    const onFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () =>
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
+
+  function cycleTheme(next: ReaderTheme) {
+    setTheme(next);
+    try {
+      localStorage.setItem('selfpublish-reader-theme', next);
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => undefined);
+    } else if (readerRef.current?.requestFullscreen) {
+      void readerRef.current.requestFullscreen().catch(() => undefined);
+    }
+  }
+
+  function handleTouchStart(e: TouchEvent<HTMLDivElement>) {
+    if (zoomPercent > BASE_ZOOM || e.touches.length !== 1) return;
+    touchStartRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+    };
+  }
+
+  function handleTouchEnd(e: TouchEvent<HTMLDivElement>) {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || zoomPercent > BASE_ZOOM || e.changedTouches.length !== 1) {
+      return;
+    }
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0 && (!totalPages || page < totalPages)) {
+      goTo(page + 1);
+    } else if (dx > 0 && page > 1) {
+      goTo(page - 1);
+    }
+  }
+
   function submitPage(e: FormEvent) {
     e.preventDefault();
     goTo(Number(pageInput));
@@ -208,6 +285,47 @@ export function Reader({
     }
   }
 
+  const isBookmarked = bookmarks.some((b) => b.pageNumber === page);
+
+  async function toggleBookmark() {
+    try {
+      if (isBookmarked) {
+        await api.delete(`/library/${bookId}/bookmarks/${page}`, {
+          headers: { 'x-user-id': user.id },
+        });
+        setBookmarks((current) => current.filter((b) => b.pageNumber !== page));
+        showToast(`Removed bookmark for page ${page}.`, 'info');
+      } else {
+        const response = await api.post<Bookmark>(
+          `/library/${bookId}/bookmarks`,
+          { pageNumber: page },
+          { headers: { 'x-user-id': user.id } },
+        );
+        setBookmarks((current) =>
+          [...current, response.data].sort(
+            (a, b) => a.pageNumber - b.pageNumber,
+          ),
+        );
+        showToast(`Bookmarked page ${page}.`, 'success');
+      }
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }
+
+  async function removeBookmark(pageNumber: number) {
+    try {
+      await api.delete(`/library/${bookId}/bookmarks/${pageNumber}`, {
+        headers: { 'x-user-id': user.id },
+      });
+      setBookmarks((current) =>
+        current.filter((b) => b.pageNumber !== pageNumber),
+      );
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }
+
   const isZoomed = zoomPercent > BASE_ZOOM;
   const zoomRatio = zoomPercent / BASE_ZOOM;
   const progressPercent = totalPages
@@ -215,7 +333,7 @@ export function Reader({
     : 0;
 
   return (
-    <main className="reader-page">
+    <main className={`reader-page theme-${theme}`} ref={readerRef}>
       <header className="reader-header">
         <div className="reader-toolbar">
           <button
@@ -328,8 +446,100 @@ export function Reader({
                 +
               </button>
             </div>
+            <div
+              className="reader-control-group reader-theme-group"
+              role="group"
+              aria-label="Reading theme"
+            >
+              {(['light', 'sepia', 'dark'] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={`reader-theme-dot ${mode}${theme === mode ? ' active' : ''}`}
+                  aria-label={`${mode} theme`}
+                  title={`${mode[0].toUpperCase()}${mode.slice(1)} theme`}
+                  aria-pressed={theme === mode}
+                  onClick={() => cycleTheme(mode)}
+                />
+              ))}
+              <button
+                type="button"
+                className={`reader-icon-button${isBookmarked ? ' active' : ''}`}
+                aria-label={
+                  isBookmarked ? 'Remove bookmark' : 'Bookmark this page'
+                }
+                title={isBookmarked ? 'Remove bookmark' : 'Bookmark this page'}
+                onClick={() => void toggleBookmark()}
+              >
+                {isBookmarked ? '★' : '☆'}
+              </button>
+              <button
+                type="button"
+                className="reader-icon-button"
+                aria-label="Open bookmarks"
+                title={`Bookmarks (${bookmarks.length})`}
+                onClick={() => setBookmarksOpen((open) => !open)}
+              >
+                ☰
+              </button>
+              <button
+                type="button"
+                className="reader-icon-button"
+                aria-label={
+                  isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'
+                }
+                title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                onClick={toggleFullscreen}
+              >
+                {isFullscreen ? '⤢' : '⛶'}
+              </button>
+            </div>
           </form>
         </div>
+        {bookmarksOpen && (
+          <div className="reader-bookmarks-drawer">
+            <div className="reader-bookmarks-head">
+              <strong>Bookmarks ({bookmarks.length})</strong>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => setBookmarksOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            {bookmarks.length ? (
+              <div className="reader-bookmarks-list">
+                {bookmarks.map((bm) => (
+                  <div className="reader-bookmark-chip" key={bm.id}>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => {
+                        goTo(bm.pageNumber);
+                        setBookmarksOpen(false);
+                      }}
+                    >
+                      Page {bm.pageNumber}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button danger"
+                      aria-label={`Delete bookmark page ${bm.pageNumber}`}
+                      onClick={() => void removeBookmark(bm.pageNumber)}
+                    >
+                      ×
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="reader-bookmarks-empty">
+                No bookmarks yet. Click ☆ to save a page.
+              </p>
+            )}
+          </div>
+        )}
         {totalPages > 0 && (
           <div
             className="reader-progress-track"
@@ -348,7 +558,11 @@ export function Reader({
       </header>
       {pageSrc ? (
         <>
-          <div className={`pdf-reader${isZoomed ? ' is-zoomed' : ''}`}>
+          <div
+            className={`pdf-reader${isZoomed ? ' is-zoomed' : ''}`}
+            onTouchStart={handleTouchStart}
+            onTouchEnd={handleTouchEnd}
+          >
             <div
               className="pdf-page-stage"
               onClick={handlePageClick}

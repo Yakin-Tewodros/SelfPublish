@@ -4,27 +4,33 @@ import type { User } from '../types';
 import { navigate } from '../utils/navigation';
 import { money } from '../utils/format';
 import { Admin } from './Admin';
+import { AdminCategories } from './AdminCategories';
 import { AdminMessages } from './AdminMessages';
+import { AdminReports } from './AdminReports';
 
 export function AdminSection({
   user,
   section,
   onError,
   onStatsChange,
+  onCategoriesChange,
 }: {
   user: User;
-  section: 'queue' | 'users' | 'orders' | 'messages';
+  section: 'queue' | 'users' | 'orders' | 'messages' | 'categories' | 'reports';
   onError: (message: string) => void;
   onStatsChange?: (stats: Record<string, number>) => void;
+  onCategoriesChange?: () => void;
 }) {
   const [pendingBooks, setPendingBooks] = useState(false);
   const [pendingAdmins, setPendingAdmins] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(false);
+  const [openReports, setOpenReports] = useState(false);
   const handleStatsChange = useCallback(
     (stats: Record<string, number>) => {
       setPendingBooks((stats.pendingBooks || 0) > 0);
       setPendingAdmins((stats.pendingAdmins || 0) > 0);
       setUnreadMessages((stats.unreadMessages || 0) > 0);
+      setOpenReports((stats.openReports || 0) > 0);
       onStatsChange?.(stats);
     },
     [onStatsChange],
@@ -39,6 +45,7 @@ export function AdminSection({
         setPendingBooks(false);
         setPendingAdmins(false);
         setUnreadMessages(false);
+        setOpenReports(false);
       });
   }, [user.id, handleStatsChange]);
   useEffect(() => {
@@ -76,11 +83,24 @@ export function AdminSection({
           Orders
         </button>
         <button
+          className={section === 'categories' ? 'active' : ''}
+          onClick={() => navigate('admin', 'categories')}
+        >
+          Categories
+        </button>
+        <button
           className={`overview-nav-button${section === 'messages' ? ' active' : ''}`}
           onClick={() => navigate('admin', 'messages')}
         >
           Messages
           {unreadMessages && <span className="admin-alert-badge">!</span>}
+        </button>
+        <button
+          className={`overview-nav-button${section === 'reports' ? ' active' : ''}`}
+          onClick={() => navigate('admin', 'reports')}
+        >
+          Reports
+          {openReports && <span className="admin-alert-badge">!</span>}
         </button>
       </aside>
       {section === 'messages' ? (
@@ -88,6 +108,18 @@ export function AdminSection({
           user={user}
           onError={onError}
           onStatsRefresh={refreshStats}
+        />
+      ) : section === 'reports' ? (
+        <AdminReports
+          user={user}
+          onError={onError}
+          onStatsRefresh={refreshStats}
+        />
+      ) : section === 'categories' ? (
+        <AdminCategories
+          user={user}
+          onError={onError}
+          onCategoriesChange={onCategoriesChange}
         />
       ) : (
         <Admin
@@ -152,12 +184,24 @@ export function AdminDashboard({
           )}
         </button>
         <button onClick={() => navigate('admin', 'orders')}>Orders</button>
+        <button onClick={() => navigate('admin', 'categories')}>
+          Categories
+        </button>
         <button
           className="overview-nav-button"
           onClick={() => navigate('admin', 'messages')}
         >
           Messages
           {(stats.unreadMessages || 0) > 0 && (
+            <span className="admin-alert-badge">!</span>
+          )}
+        </button>
+        <button
+          className="overview-nav-button"
+          onClick={() => navigate('admin', 'reports')}
+        >
+          Reports
+          {(stats.openReports || 0) > 0 && (
             <span className="admin-alert-badge">!</span>
           )}
         </button>

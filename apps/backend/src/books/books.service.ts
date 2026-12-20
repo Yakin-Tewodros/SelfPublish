@@ -263,7 +263,7 @@ export class BooksService {
         category: true,
         reviews: {
           include: {
-            user: { select: { id: true, name: true } },
+            user: { select: { id: true, name: true, role: true } },
             replies: {
               include: { user: { select: { id: true, name: true, role: true } } },
               orderBy: { createdAt: 'asc' },
@@ -283,16 +283,22 @@ export class BooksService {
     body: { rating?: number; comment?: string },
   ) {
     const user = await this.requireUser(userId);
-    if (user.role !== 'READER' && user.role !== 'AUTHOR')
-      throw new ForbiddenException('Reader or author account required');
+    if (
+      user.role !== 'READER' &&
+      user.role !== 'AUTHOR' &&
+      user.role !== 'ADMIN'
+    )
+      throw new ForbiddenException('Reader, author, or admin account required');
     const rating = Math.floor(Number(body.rating));
     if (!Number.isInteger(rating) || rating < 1 || rating > 5)
       throw new BadRequestException('Rating must be between 1 and 5');
-    const item = await this.prisma.libraryItem.findUnique({
-      where: { userId_bookId: { userId: user.id, bookId } },
-    });
-    if (!item)
-      throw new ForbiddenException('Purchase this book before reviewing it');
+    if (user.role !== 'ADMIN') {
+      const item = await this.prisma.libraryItem.findUnique({
+        where: { userId_bookId: { userId: user.id, bookId } },
+      });
+      if (!item)
+        throw new ForbiddenException('Purchase this book before reviewing it');
+    }
     return this.prisma.review.upsert({
       where: { userId_bookId: { userId: user.id, bookId } },
       create: {
@@ -303,7 +309,7 @@ export class BooksService {
       },
       update: { rating, comment: body.comment?.trim() || null },
       include: {
-        user: { select: { id: true, name: true } },
+        user: { select: { id: true, name: true, role: true } },
         replies: {
           include: { user: { select: { id: true, name: true, role: true } } },
           orderBy: { createdAt: 'asc' },
@@ -338,7 +344,7 @@ export class BooksService {
             : review.comment,
       },
       include: {
-        user: { select: { id: true, name: true } },
+        user: { select: { id: true, name: true, role: true } },
         replies: {
           include: { user: { select: { id: true, name: true, role: true } } },
           orderBy: { createdAt: 'asc' },
@@ -492,10 +498,29 @@ export class BooksService {
     const user = await this.requireUser(userId);
     if (user.role !== 'AUTHOR')
       throw new ForbiddenException('Author account required');
-    return this.prisma.book.findMany({
+    const books = await this.prisma.book.findMany({
       where: { authorId: user.id },
-      include: { category: true },
+      include: {
+        category: true,
+        orderItems: { select: { price: true } },
+        reviews: { select: { rating: true } },
+      },
       orderBy: { updatedAt: 'desc' },
+    });
+    return books.map(({ orderItems, reviews, ...book }) => {
+      const salesCount = orderItems.length;
+      const revenue = orderItems.reduce((sum, item) => sum + item.price, 0);
+      const reviewCount = reviews.length;
+      const averageRating = reviewCount
+        ? reviews.reduce((sum, r) => sum + r.rating, 0) / reviewCount
+        : null;
+      return {
+        ...book,
+        salesCount,
+        revenue,
+        reviewCount,
+        averageRating,
+      };
     });
   }
 
@@ -1009,21 +1034,15 @@ export class BooksService {
     };
   }
 
-  async getRenderedPage(
-    userId: string | undefined,
-    bookId: string,
-    pageValue: string | number,
-  ) {
-    const book = await this.requireReadableBook(userId, bookId);
-    const pageNumber = Math.floor(Number(pageValue));
-    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
-      throw new BadRequestException('Invalid page number');
-    }
-    const totalPages = await this.getPdfPageCount(book);
-    if (pageNumber > totalPages) {
-      throw new NotFoundException('Page not found');
-    }
+  private computeSamplePageLimit(totalPages: number): number {
+    if (totalPages <= 1) return 1;
+    return Math.min(10, Math.max(1, Math.floor(totalPages * 0.25)));
+  }
 
+  private async renderAndCachePage(
+    book: { id: string; filePath: string },
+    pageNumber: number,
+  ) {
     const pageKey = `${book.filePath}.page-${pageNumber}.png`;
     if (!(await this.storage.exists(pageKey))) {
       const tempDirectory = await mkdtemp(
@@ -1062,6 +1081,57 @@ export class BooksService {
     return rendered;
   }
 
+  async getSampleBookInfo(bookId: string) {
+    const book = await this.prisma.book.findFirst({
+      where: { id: bookId, status: 'APPROVED' },
+      select: { id: true, title: true, filePath: true, updatedAt: true },
+    });
+    if (!book) throw new NotFoundException('Book not found');
+    const totalPages = await this.getPdfPageCount(book);
+    const samplePages = this.computeSamplePageLimit(totalPages);
+    return {
+      id: book.id,
+      title: book.title,
+      totalPages,
+      samplePages,
+    };
+  }
+
+  async getSampleRenderedPage(bookId: string, pageValue: string | number) {
+    const book = await this.prisma.book.findFirst({
+      where: { id: bookId, status: 'APPROVED' },
+      select: { id: true, filePath: true, updatedAt: true },
+    });
+    if (!book) throw new NotFoundException('Book not found');
+    const pageNumber = Math.floor(Number(pageValue));
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new BadRequestException('Invalid page number');
+    }
+    const totalPages = await this.getPdfPageCount(book);
+    const samplePages = this.computeSamplePageLimit(totalPages);
+    if (pageNumber > samplePages) {
+      throw new ForbiddenException('Purchase this book to read further');
+    }
+    return this.renderAndCachePage(book, pageNumber);
+  }
+
+  async getRenderedPage(
+    userId: string | undefined,
+    bookId: string,
+    pageValue: string | number,
+  ) {
+    const book = await this.requireReadableBook(userId, bookId);
+    const pageNumber = Math.floor(Number(pageValue));
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new BadRequestException('Invalid page number');
+    }
+    const totalPages = await this.getPdfPageCount(book);
+    if (pageNumber > totalPages) {
+      throw new NotFoundException('Page not found');
+    }
+    return this.renderAndCachePage(book, pageNumber);
+  }
+
   async getReadableFile(userId: string | undefined, bookId: string) {
     const book = await this.requireReadableBook(userId, bookId);
     const file = await this.storage.get(book.filePath);
@@ -1074,10 +1144,7 @@ export class BooksService {
 
   async getProgress(userId: string | undefined, bookId: string) {
     const user = await this.requireUser(userId);
-    const item = await this.prisma.libraryItem.findUnique({
-      where: { userId_bookId: { userId: user.id, bookId } },
-    });
-    if (!item) throw new ForbiddenException('Book is not in your library');
+    await this.requireReadableBook(userId, bookId);
     return this.prisma.readingProgress.findUnique({
       where: { userId_bookId: { userId: user.id, bookId } },
     });
@@ -1097,10 +1164,7 @@ export class BooksService {
       totalPagesValue !== undefined ? Math.floor(Number(totalPagesValue)) : NaN;
     const totalPages =
       Number.isFinite(parsedTotal) && parsedTotal > 0 ? parsedTotal : undefined;
-    const item = await this.prisma.libraryItem.findUnique({
-      where: { userId_bookId: { userId: user.id, bookId } },
-    });
-    if (!item) throw new ForbiddenException('Book is not in your library');
+    await this.requireReadableBook(userId, bookId);
     return this.prisma.readingProgress.upsert({
       where: { userId_bookId: { userId: user.id, bookId } },
       create: {
@@ -1113,6 +1177,179 @@ export class BooksService {
         pageNumber,
         ...(totalPages ? { totalPages } : {}),
       },
+    });
+  }
+
+  async getBookmarks(userId: string | undefined, bookId: string) {
+    const user = await this.requireUser(userId);
+    await this.requireReadableBook(userId, bookId);
+    return this.prisma.bookmark.findMany({
+      where: { userId: user.id, bookId },
+      orderBy: { pageNumber: 'asc' },
+    });
+  }
+
+  async addBookmark(
+    userId: string | undefined,
+    bookId: string,
+    body: { pageNumber?: number; label?: string },
+  ) {
+    const user = await this.requireUser(userId);
+    await this.requireReadableBook(userId, bookId);
+    const pageNumber = Math.max(1, Math.floor(Number(body.pageNumber)));
+    if (!Number.isFinite(pageNumber)) {
+      throw new BadRequestException('Invalid page number');
+    }
+    const label =
+      typeof body.label === 'string' && body.label.trim()
+        ? body.label.trim().slice(0, 80)
+        : null;
+    return this.prisma.bookmark.upsert({
+      where: { userId_bookId_pageNumber: { userId: user.id, bookId, pageNumber } },
+      create: { userId: user.id, bookId, pageNumber, label },
+      update: { label },
+    });
+  }
+
+  async deleteBookmark(
+    userId: string | undefined,
+    bookId: string,
+    pageValue: string | number,
+  ) {
+    const user = await this.requireUser(userId);
+    await this.requireReadableBook(userId, bookId);
+    const pageNumber = Math.floor(Number(pageValue));
+    if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+      throw new BadRequestException('Invalid page number');
+    }
+    await this.prisma.bookmark.deleteMany({
+      where: { userId: user.id, bookId, pageNumber },
+    });
+    return { success: true };
+  }
+
+  async getFavorites(userId?: string) {
+    const user = await this.requireUser(userId);
+    const [books, authors, starredReviews] = await Promise.all([
+      this.prisma.favoriteBook.findMany({
+        where: { userId: user.id },
+        include: {
+          book: {
+            include: {
+              author: { select: { id: true, name: true } },
+              category: true,
+              reviews: { select: { rating: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.favoriteAuthor.findMany({
+        where: { userId: user.id },
+        include: {
+          author: {
+            select: {
+              id: true,
+              name: true,
+              bio: true,
+              _count: { select: { books: { where: { status: 'APPROVED' } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.starredReview.findMany({
+        where: { userId: user.id },
+        include: {
+          review: {
+            include: {
+              user: { select: { id: true, name: true, role: true } },
+              book: { select: { id: true, title: true } },
+            },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      }),
+    ]);
+    return {
+      books: books.map((entry) => entry.book),
+      authors: authors.map((entry) => ({
+        id: entry.author.id,
+        name: entry.author.name,
+        bio: entry.author.bio,
+        bookCount: entry.author._count.books,
+      })),
+      starredReviews: starredReviews.map((entry) => entry.review),
+    };
+  }
+
+  async toggleFavoriteBook(userId: string | undefined, bookId: string) {
+    const user = await this.requireUser(userId);
+    const existing = await this.prisma.favoriteBook.findUnique({
+      where: { userId_bookId: { userId: user.id, bookId } },
+    });
+    if (existing) {
+      await this.prisma.favoriteBook.delete({ where: { id: existing.id } });
+      return { favorited: false };
+    }
+    await this.prisma.favoriteBook.create({
+      data: { userId: user.id, bookId },
+    });
+    return { favorited: true };
+  }
+
+  async toggleFavoriteAuthor(userId: string | undefined, authorId: string) {
+    const user = await this.requireUser(userId);
+    const existing = await this.prisma.favoriteAuthor.findUnique({
+      where: { userId_authorId: { userId: user.id, authorId } },
+    });
+    if (existing) {
+      await this.prisma.favoriteAuthor.delete({ where: { id: existing.id } });
+      return { favorited: false };
+    }
+    await this.prisma.favoriteAuthor.create({
+      data: { userId: user.id, authorId },
+    });
+    return { favorited: true };
+  }
+
+  async toggleStarredReview(userId: string | undefined, reviewId: string) {
+    const user = await this.requireUser(userId);
+    const existing = await this.prisma.starredReview.findUnique({
+      where: { userId_reviewId: { userId: user.id, reviewId } },
+    });
+    if (existing) {
+      await this.prisma.starredReview.delete({ where: { id: existing.id } });
+      return { starred: false };
+    }
+    await this.prisma.starredReview.create({
+      data: { userId: user.id, reviewId },
+    });
+    return { starred: true };
+  }
+
+  async reportReview(
+    userId: string | undefined,
+    bookId: string,
+    reviewId: string,
+    reasonInput?: string,
+  ) {
+    const user = await this.requireUser(userId);
+    const review = await this.prisma.review.findFirst({
+      where: { id: reviewId, bookId },
+    });
+    if (!review) throw new NotFoundException('Review not found');
+    if (review.userId === user.id) {
+      throw new BadRequestException('You cannot report your own review');
+    }
+    const reason =
+      typeof reasonInput === 'string' && reasonInput.trim()
+        ? reasonInput.trim().slice(0, 500)
+        : 'Inappropriate or abusive comment';
+    return this.prisma.reviewReport.upsert({
+      where: { reviewId_reporterId: { reviewId, reporterId: user.id } },
+      create: { reviewId, reporterId: user.id, reason, status: 'OPEN' },
+      update: { reason, status: 'OPEN' },
     });
   }
 }

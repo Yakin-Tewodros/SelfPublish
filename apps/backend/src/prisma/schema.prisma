@@ -26,6 +26,12 @@ model User {
   reviewReplies   ReviewReply[]
   supportMessages SupportMessage[] @relation("SupportThreadUser")
   sentSupport     SupportMessage[] @relation("SupportSender")
+  bookmarks       Bookmark[]
+  favoriteBooks   FavoriteBook[]
+  favoriteAuthors FavoriteAuthor[] @relation("FavoritingUser")
+  favoritedBy     FavoriteAuthor[] @relation("FavoritedAuthor")
+  starredReviews  StarredReview[]
+  reviewReports   ReviewReport[]
   sessions        Session[]
   paymentAttempts PaymentAttempt[]
 
@@ -52,6 +58,7 @@ model Book {
   coverUrl         String?
   rejectionNote    String?
   rejectionSeen    Boolean           @default(true)
+  featured         Boolean           @default(false)
   status           BookStatus        @default(PENDING)
   authorId         String
   categoryId       String?
@@ -65,6 +72,8 @@ model Book {
   reviews          Review[]
   paymentAttempts  PaymentAttempt[]
   files            BookFile[]
+  bookmarks        Bookmark[]
+  favoritedBy      FavoriteBook[]
 
   @@index([status, createdAt])
   @@index([authorId])
@@ -169,6 +178,8 @@ model Review {
   book      Book          @relation(fields: [bookId], references: [id], onDelete: Cascade)
   user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   replies   ReviewReply[]
+  starredBy StarredReview[]
+  reports   ReviewReport[]
 
   @@unique([userId, bookId])
   @@index([bookId, createdAt])
@@ -198,6 +209,70 @@ model SupportMessage {
 
   @@index([userId, createdAt])
   @@index([seenByAdmin])
+}
+
+model Bookmark {
+  id         String   @id @default(cuid())
+  userId     String
+  bookId     String
+  pageNumber Int
+  label      String?
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book       Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId, pageNumber])
+  @@index([userId, bookId])
+}
+
+model FavoriteBook {
+  id        String   @id @default(cuid())
+  userId    String
+  bookId    String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book      Book     @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, bookId])
+  @@index([userId, createdAt])
+}
+
+model FavoriteAuthor {
+  id        String   @id @default(cuid())
+  userId    String
+  authorId  String
+  createdAt DateTime @default(now())
+  user      User     @relation("FavoritingUser", fields: [userId], references: [id], onDelete: Cascade)
+  author    User     @relation("FavoritedAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, authorId])
+  @@index([userId, createdAt])
+}
+
+model StarredReview {
+  id        String   @id @default(cuid())
+  userId    String
+  reviewId  String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, reviewId])
+  @@index([userId, createdAt])
+}
+
+model ReviewReport {
+  id         String   @id @default(cuid())
+  reviewId   String
+  reporterId String
+  reason     String
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+  review     Review   @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reviewId, reporterId])
+  @@index([status, createdAt])
 }
 
 enum Role {

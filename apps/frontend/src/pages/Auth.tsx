@@ -20,6 +20,7 @@ export function Login({
   const [selected, setSelected] = useState('admin@selfpublish.test');
   const [accountEmail, setAccountEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     api
@@ -90,14 +91,24 @@ export function Login({
           </label>
           <label>
             Password
-            <input
-              type="password"
-              minLength={4}
-              required={Boolean(accountEmail.trim())}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 4 characters"
-            />
+            <div className="password-field">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                minLength={4}
+                required={Boolean(accountEmail.trim())}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 4 characters"
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
           </label>
           {error && <p className="form-error">{error}</p>}
           <button className="button dark full">Sign in ↗</button>
@@ -118,16 +129,25 @@ export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
   const [nameTouched, setNameTouched] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [role, setRole] = useState<Role>('READER');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const nameError = nameTouched ? validateUsername(name) : null;
+  const passwordMismatch =
+    Boolean(confirmPassword) && password !== confirmPassword;
   async function submit(e: FormEvent) {
     e.preventDefault();
     setError('');
     setNameTouched(true);
     const validationError = validateUsername(name);
     if (validationError) {
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
     try {
@@ -187,14 +207,57 @@ export function Signup({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
           </label>
           <label>
             Password
-            <input
-              required
-              type="password"
-              minLength={4}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 4 characters"
-            />
+            <div className="password-field">
+              <input
+                required
+                type={showPassword ? 'text' : 'password'}
+                minLength={4}
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (error) setError('');
+                }}
+                placeholder="At least 4 characters"
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((value) => !value)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+          </label>
+          <label>
+            Confirm password
+            <div className="password-field">
+              <input
+                required
+                type={showConfirmPassword ? 'text' : 'password'}
+                minLength={4}
+                value={confirmPassword}
+                aria-invalid={passwordMismatch}
+                onChange={(e) => {
+                  setConfirmPassword(e.target.value);
+                  if (error) setError('');
+                }}
+                placeholder="Re-enter your password"
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowConfirmPassword((value) => !value)}
+                aria-label={
+                  showConfirmPassword ? 'Hide password' : 'Show password'
+                }
+              >
+                {showConfirmPassword ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {passwordMismatch && (
+              <span className="field-error">Passwords do not match.</span>
+            )}
           </label>
           <label>
             I want to
