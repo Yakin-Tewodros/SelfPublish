@@ -68,7 +68,7 @@ export function Login({
               onChange={(e) => setSelected(e.target.value)}
             >
               {users.map((u) => (
-                <option key={u.id} value={u.email}>
+                <option key={u.id} value={u.email} className="notranslate" translate="no">
                   {u.name} · {u.role}
                 </option>
               ))}

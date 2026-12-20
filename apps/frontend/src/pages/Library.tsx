@@ -149,7 +149,9 @@ export function Library({
                   <span className="library-book-details">
                     <span className="category">
                       {item.book.category?.name || 'Independent'} ·{' '}
-                      {item.book.author.name}
+                      <span className="notranslate" translate="no">
+                        {item.book.author.name}
+                      </span>
                     </span>
                     <span className="library-title-row">
                       <strong>{item.book.title}</strong>

@@ -70,11 +70,13 @@ export function AuthorsList({
               onClick={() => navigate('authorProfile', author.id)}
             >
               <div className="author-card-top">
-                <span className="author-avatar" aria-hidden="true">
+                <span className="author-avatar notranslate" translate="no" aria-hidden="true">
                   {author.name.slice(0, 1).toUpperCase()}
                 </span>
                 <div>
-                  <h2>{author.name}</h2>
+                  <h2 className="notranslate" translate="no">
+                    {author.name}
+                  </h2>
                   <span className="author-book-count">
                     {author.bookCount}{' '}
                     {author.bookCount === 1 ? 'book' : 'books'}
@@ -162,7 +164,7 @@ export function AuthorProfilePage({
       </button>
 
       <section className="author-profile-hero">
-        <span className="author-avatar author-avatar-lg" aria-hidden="true">
+        <span className="author-avatar author-avatar-lg notranslate" translate="no" aria-hidden="true">
           {profile.name.slice(0, 1).toUpperCase()}
         </span>
         <div className="author-profile-copy">
@@ -171,7 +173,9 @@ export function AuthorProfilePage({
             {profile.books.length === 1 ? 'BOOK' : 'BOOKS'} · JOINED{' '}
             {new Date(profile.createdAt).toLocaleDateString()}
           </p>
-          <h1>{profile.name}</h1>
+          <h1 className="notranslate" translate="no">
+            {profile.name}
+          </h1>
           <p
             className={`author-profile-bio${profile.bio ? '' : ' is-default'}`}
           >
@@ -193,7 +197,12 @@ export function AuthorProfilePage({
         <div className="section-heading">
           <div>
             <p className="eyebrow">PUBLISHED SHELF</p>
-            <h2>Books by {profile.name}</h2>
+            <h2>
+              Books by{' '}
+              <span className="notranslate" translate="no">
+                {profile.name}
+              </span>
+            </h2>
           </div>
         </div>
         {profile.books.length ? (

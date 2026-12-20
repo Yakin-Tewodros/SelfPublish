@@ -1,5 +1,6 @@
 import type { User } from '../types';
 import { navigate } from '../utils/navigation';
+import { LanguageSelect } from './LanguageSelect';
 
 export function Footer({ user }: { user: User | null }) {
   const year = new Date().getFullYear();
@@ -8,13 +9,13 @@ export function Footer({ user }: { user: User | null }) {
     <footer className="site-footer">
       <div className="footer-grid">
         <div className="footer-brand">
-          <button className="brand" onClick={() => navigate('home')}>
+          <button className="brand notranslate" translate="no" onClick={() => navigate('home')}>
             <span className="brand-mark">SP</span>
             <span>SelfPublish</span>
           </button>
           <p className="footer-tagline">
-            Independent books, read online. A quiet shelf for the creative and
-            the curious.
+            Independent books, read online. A quiet shelf for writers and
+            curious readers.
           </p>
         </div>
 
@@ -61,15 +62,22 @@ export function Footer({ user }: { user: User | null }) {
           <button className="text-button" onClick={() => navigate('tos')}>
             Terms of service
           </button>
-          {/* <a className="footer-email" href="mailto:hello@selfpublish.test">
+          <a className="footer-email" href="mailto:hello@selfpublish.test">
             hello@selfpublish.test
-          </a> */}
+          </a>
         </div>
       </div>
 
       <div className="footer-bottom">
-        <span>© {year} SelfPublish. All rights reserved.</span>
+        <span>
+          © {year}{' '}
+          <span className="notranslate" translate="no">
+            SelfPublish
+          </span>
+          . All rights reserved.
+        </span>
         <span className="footer-bottom-links">
+          <LanguageSelect className="language-select-footer" />
           <button className="text-button" onClick={() => navigate('contact')}>
             Contact
           </button>

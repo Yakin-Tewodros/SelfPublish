@@ -67,7 +67,10 @@ export function BookCard({
       </div>
       <div className="book-meta">
         <p className="category">
-          {book.category?.name || 'Independent'} · {book.author.name}
+          {book.category?.name || 'Independent'} ·{' '}
+          <span className="notranslate" translate="no">
+            {book.author.name}
+          </span>
         </p>
         <h3>
           <a

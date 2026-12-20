@@ -170,8 +170,12 @@ export function Admin({
             {applications.map((application) => (
               <div className="submission" key={application.id}>
                 <div>
-                  <h3>{application.name}</h3>
-                  <p>{application.email}</p>
+                  <h3 className="notranslate" translate="no">
+                    {application.name}
+                  </h3>
+                  <p className="notranslate" translate="no">
+                    {application.email}
+                  </p>
                 </div>
                 <div className="moderation-actions">
                   <button
@@ -260,7 +264,9 @@ export function Admin({
                       <div className="admin-queue-meta">
                         <h3>{book.title}</h3>
                         <p>
-                          <span>{book.author.name}</span>
+                          <span className="notranslate" translate="no">
+                            {book.author.name}
+                          </span>
                           <span aria-hidden="true">·</span>
                           <span>{book.category?.name || 'Uncategorized'}</span>
                           <span aria-hidden="true">·</span>
@@ -441,13 +447,17 @@ export function Admin({
                                 <td>
                                   <div className="admin-user-cell">
                                     <span
-                                      className="admin-user-avatar"
+                                      className="admin-user-avatar notranslate"
+                                      translate="no"
                                       aria-hidden="true"
                                     >
                                       {item.name.slice(0, 1).toUpperCase()}
                                     </span>
                                     <div>
-                                      <span className="admin-user-name">
+                                      <span
+                                        className="admin-user-name notranslate"
+                                        translate="no"
+                                      >
                                         {item.name}
                                       </span>
                                       {status === 'BLOCKED' &&
@@ -459,7 +469,10 @@ export function Admin({
                                     </div>
                                   </div>
                                 </td>
-                                <td className="admin-user-email">
+                                <td
+                                  className="admin-user-email notranslate"
+                                  translate="no"
+                                >
                                   {item.email}
                                 </td>
                                 <td>
@@ -529,10 +542,12 @@ export function Admin({
                       >
                         <label>
                           Reason for blocking{' '}
-                          {
-                            group.find((item) => item.id === blockingUserId)
-                              ?.name
-                          }{' '}
+                          <span className="notranslate" translate="no">
+                            {
+                              group.find((item) => item.id === blockingUserId)
+                                ?.name
+                            }
+                          </span>{' '}
                           (shown on their blocked page)
                           <textarea
                             autoFocus
@@ -631,16 +646,22 @@ export function Admin({
                           <td>
                             <div className="admin-user-cell">
                               <span
-                                className="admin-user-avatar"
+                                className="admin-user-avatar notranslate"
+                                translate="no"
                                 aria-hidden="true"
                               >
                                 {order.reader.name.slice(0, 1).toUpperCase()}
                               </span>
                               <div>
-                                <span className="admin-user-name">
+                                <span
+                                  className="admin-user-name notranslate"
+                                  translate="no"
+                                >
                                   {order.reader.name}
                                 </span>
-                                <small>{order.reader.email}</small>
+                                <small className="notranslate" translate="no">
+                                  {order.reader.email}
+                                </small>
                               </div>
                             </div>
                           </td>

@@ -134,13 +134,16 @@ export function BookDetail({
             {book.author.id ? (
               <button
                 type="button"
-                className="author-inline-link"
+                className="author-inline-link notranslate"
+                translate="no"
                 onClick={() => navigate('authorProfile', book.author.id)}
               >
                 {book.author.name.toUpperCase()}
               </button>
             ) : (
-              book.author.name.toUpperCase()
+              <span className="notranslate" translate="no">
+                {book.author.name.toUpperCase()}
+              </span>
             )}
           </p>
           <h1>{book.title}</h1>
@@ -206,7 +209,9 @@ export function BookDetail({
             {book.reviews.map((review) => (
               <div className="review" key={review.id}>
                 <div>
-                  <strong>{review.user.name}</strong>
+                  <strong className="notranslate" translate="no">
+                    {review.user.name}
+                  </strong>
                   <span className="stars">
                     {'★'.repeat(review.rating)}
                     {'☆'.repeat(5 - review.rating)}

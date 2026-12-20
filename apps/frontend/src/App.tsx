@@ -2,6 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, blockedReasonFromError, errorMessage } from './services/api';
 import { InfoPage } from './components/Content';
 import { Footer } from './components/Footer';
+import {
+  GoogleTranslateMount,
+  LanguageSelect,
+} from './components/LanguageSelect';
 import { Library } from './pages/Library';
 import { Upload as UploadPage } from './pages/Upload';
 import { Login, Signup } from './pages/Auth';
@@ -272,8 +276,14 @@ function App() {
   return (
     <div className={`app-shell${route.view === 'read' ? ' reader-shell' : ''}`}>
       <header className={`topbar${topbarHidden ? ' topbar-hidden' : ''}`}>
-        <button className="brand" onClick={() => navigate('home')}>
-          <span className="brand-mark">SP</span>
+        <button
+          className="brand notranslate"
+          translate="no"
+          onClick={() => navigate('home')}
+        >
+          <span className="brand-mark">
+            <img src="../public/favicon.svg" alt="SelfPublish" />
+          </span>
           <span>SelfPublish</span>
         </button>
         <nav className="nav-links">
@@ -323,9 +333,12 @@ function App() {
           )}
         </nav>
         <div className="account-area">
+          <LanguageSelect />
           {user ? (
             <>
-              <span className="user-name">{user.name}</span>
+              <span className="user-name notranslate" translate="no">
+                {user.name}
+              </span>
               <span
                 className="profile-avatar"
                 aria-label={`${user.name} profile`}
@@ -466,6 +479,7 @@ function App() {
           onBrowse={() => navigate('browse')}
         />
       )}
+      <GoogleTranslateMount />
       <Footer user={user} />
     </div>
   );
