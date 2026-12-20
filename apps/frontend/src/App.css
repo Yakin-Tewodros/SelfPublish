@@ -728,8 +728,10 @@ label textarea {
 .pill.approved {
   background: #d7e4d5;
 }
-.pill.rejected {
+.pill.rejected,
+.pill.blocked {
   background: #f2d2ca;
+  color: #7d2518;
 }
 .moderation-actions {
   display: flex;
@@ -1000,6 +1002,38 @@ label textarea {
   font: 12px var(--mono);
   color: var(--muted);
   white-space: nowrap;
+}
+.admin-self-label {
+  font: 11px var(--mono);
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.admin-block-form {
+  margin-top: 12px;
+  padding: 16px 18px;
+  border: 1px solid #e4c4bc;
+  border-radius: 12px;
+  background: rgba(255, 245, 242, 0.72);
+}
+.blocked-reason-card {
+  margin: 0 0 22px;
+  padding: 18px 22px;
+  border-left: 3px solid #a53d2c;
+  border-radius: 0 12px 12px 0;
+  background: rgba(242, 210, 202, 0.35);
+}
+.blocked-reason-card strong {
+  display: block;
+  margin-bottom: 6px;
+  font: 11px var(--mono);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #7d2518;
+}
+.blocked-reason-card p {
+  margin: 0;
+  color: var(--ink);
 }
 .admin-table .align-right {
   text-align: right;

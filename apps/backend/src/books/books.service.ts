@@ -113,15 +113,42 @@ export class BooksService {
     const user = await this.requireUser(userId);
     if (user.role !== 'AUTHOR')
       throw new ForbiddenException('Author account required');
-    const [books, sales] = await Promise.all([
+    const [books, sales, unseenRejections] = await Promise.all([
       this.prisma.book.count({ where: { authorId: user.id } }),
       this.prisma.orderItem.aggregate({
         where: { book: { authorId: user.id } },
         _count: true,
         _sum: { price: true },
       }),
+      this.prisma.book.count({
+        where: {
+          authorId: user.id,
+          status: 'REJECTED',
+          rejectionSeen: false,
+        },
+      }),
     ]);
-    return { books, sales: sales._count, earnings: sales._sum.price ?? 0 };
+    return {
+      books,
+      sales: sales._count,
+      earnings: sales._sum.price ?? 0,
+      unseenRejections,
+    };
+  }
+
+  async markRejectionsSeen(userId?: string) {
+    const user = await this.requireUser(userId);
+    if (user.role !== 'AUTHOR')
+      throw new ForbiddenException('Author account required');
+    await this.prisma.book.updateMany({
+      where: {
+        authorId: user.id,
+        status: 'REJECTED',
+        rejectionSeen: false,
+      },
+      data: { rejectionSeen: true },
+    });
+    return { success: true };
   }
 
   async listCategories() {

@@ -5,6 +5,7 @@ export type User = {
   email: string;
   role: Role;
   accountStatus?: string;
+  blockReason?: string | null;
 };
 export type AuthResponse = User & { token?: string; pendingApproval?: boolean };
 export type AdminOrder = {
@@ -35,6 +36,7 @@ export type Book = {
   originalFilename?: string;
   coverUrl?: string | null;
   rejectionNote?: string | null;
+  rejectionSeen?: boolean;
   reviews?: Review[];
 };
 export type LibraryItem = { book: Book; purchasedAt: string };
@@ -51,4 +53,5 @@ export type View =
   | 'read'
   | 'contact'
   | 'tos'
+  | 'blocked'
   | 'notFound';

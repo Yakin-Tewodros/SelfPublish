@@ -182,6 +182,15 @@ export class AuthController {
       !verifyPassword(body.password, user.passwordHash)
     )
       throw new BadRequestException('Invalid email or password');
+    if (user.accountStatus === 'BLOCKED') {
+      throw new ForbiddenException({
+        message: 'Your account has been blocked.',
+        blocked: true,
+        blockReason:
+          user.blockReason ||
+          'Your account has been blocked by an administrator.',
+      });
+    }
     if (user.accountStatus !== 'APPROVED')
       throw new BadRequestException(
         'This account is awaiting administrator approval',
@@ -198,11 +207,18 @@ export class AuthController {
       where: { token },
       include: { user: true },
     });
-    if (
-      !session ||
-      session.expiresAt <= new Date() ||
-      session.user.accountStatus !== 'APPROVED'
-    )
+    if (!session || session.expiresAt <= new Date())
+      throw new BadRequestException('Session is invalid or expired');
+    if (session.user.accountStatus === 'BLOCKED') {
+      throw new ForbiddenException({
+        message: 'Your account has been blocked.',
+        blocked: true,
+        blockReason:
+          session.user.blockReason ||
+          'Your account has been blocked by an administrator.',
+      });
+    }
+    if (session.user.accountStatus !== 'APPROVED')
       throw new BadRequestException('Session is invalid or expired');
     return this.userResponse(session.user, token);
   }

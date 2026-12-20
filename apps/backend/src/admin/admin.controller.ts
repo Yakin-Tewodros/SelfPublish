@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -75,7 +76,7 @@ export class AdminController {
     await this.ensureAdmin(userId);
     return this.prisma.book.update({
       where: { id },
-      data: { status: 'APPROVED', rejectionNote: null },
+      data: { status: 'APPROVED', rejectionNote: null, rejectionSeen: true },
       include: { author: { select: { id: true, name: true } }, category: true },
     });
   }
@@ -93,6 +94,7 @@ export class AdminController {
       data: {
         status: 'REJECTED',
         rejectionNote: reason?.trim() || 'Please revise your submission.',
+        rejectionSeen: false,
       },
     });
     return book;
@@ -108,9 +110,60 @@ export class AdminController {
         email: true,
         role: true,
         accountStatus: true,
+        blockReason: true,
         createdAt: true,
       },
       orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  @Patch('users/:id/block')
+  async blockUser(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+    @Body('reason') reason?: string,
+  ) {
+    const admin = await this.ensureAdmin(userId);
+    if (id === admin.id) {
+      throw new BadRequestException('You cannot block your own account.');
+    }
+    const blockReason =
+      reason?.trim() || 'Your account has been blocked by an administrator.';
+    const updated = await this.prisma.user.update({
+      where: { id },
+      data: { accountStatus: 'BLOCKED', blockReason },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+        blockReason: true,
+        createdAt: true,
+      },
+    });
+    await this.prisma.session.deleteMany({ where: { userId: id } });
+    return updated;
+  }
+
+  @Patch('users/:id/unblock')
+  async unblockUser(
+    @Headers('x-user-id') userId: string | undefined,
+    @Param('id') id: string,
+  ) {
+    await this.ensureAdmin(userId);
+    return this.prisma.user.update({
+      where: { id },
+      data: { accountStatus: 'APPROVED', blockReason: null },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        accountStatus: true,
+        blockReason: true,
+        createdAt: true,
+      },
     });
   }
 

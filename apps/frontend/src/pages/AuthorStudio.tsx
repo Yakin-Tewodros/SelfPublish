@@ -11,10 +11,12 @@ export function AuthorStudio({
   user,
   categories,
   onError,
+  onRejectionsSeen,
 }: {
   user: User;
   categories: Category[];
   onError: (message: string) => void;
+  onRejectionsSeen?: () => void;
 }) {
   const [books, setBooks] = useState<Book[]>([]);
   const [stats, setStats] = useState({ sales: 0, earnings: 0 });
@@ -24,16 +26,30 @@ export function AuthorStudio({
     () =>
       Promise.all([
         api.get<Book[]>('/books/mine', { headers: { 'x-user-id': user.id } }),
-        api.get<{ sales: number; earnings: number }>('/books/stats', {
+        api.get<{
+          sales: number;
+          earnings: number;
+          unseenRejections?: number;
+        }>('/books/stats', {
           headers: { 'x-user-id': user.id },
         }),
       ])
         .then(([bookResponse, statsResponse]) => {
           setBooks(bookResponse.data);
           setStats(statsResponse.data);
+          if ((statsResponse.data.unseenRejections || 0) > 0) {
+            void api
+              .post(
+                '/books/mine/seen-rejections',
+                {},
+                { headers: { 'x-user-id': user.id } },
+              )
+              .then(() => onRejectionsSeen?.())
+              .catch(() => undefined);
+          }
         })
         .catch((e) => onError(errorMessage(e))),
-    [user.id, onError],
+    [user.id, onError, onRejectionsSeen],
   );
   useEffect(() => {
     void load();

@@ -22,3 +22,16 @@ export function errorMessage(
   }
   return fallback;
 }
+
+export function blockedReasonFromError(error: unknown): string | null {
+  if (axios.isAxiosError(error)) {
+    const data = error.response?.data;
+    if (data?.blocked) {
+      return (
+        (typeof data.blockReason === 'string' && data.blockReason.trim()) ||
+        'Your account has been blocked by an administrator.'
+      );
+    }
+  }
+  return null;
+}

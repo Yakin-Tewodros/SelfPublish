@@ -12,7 +12,8 @@ model User {
   email           String            @unique
   name            String
   role            Role
-  accountStatus   AccountStatus     @default(APPROVED)
+  accountStatus     AccountStatus     @default(APPROVED)
+  blockReason       String?
   approvedByAdminId String?
   passwordHash     String?
   createdAt       DateTime          @default(now())
@@ -46,6 +47,7 @@ model Book {
   fileSize         Int
   coverUrl         String?
   rejectionNote    String?
+  rejectionSeen    Boolean           @default(true)
   status           BookStatus        @default(PENDING)
   authorId         String
   categoryId       String?
@@ -183,4 +185,5 @@ enum AccountStatus {
   PENDING
   APPROVED
   REJECTED
+  BLOCKED
 }

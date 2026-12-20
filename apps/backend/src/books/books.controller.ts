@@ -78,6 +78,11 @@ export class BooksController {
     return this.books.listMyBooks(userId);
   }
 
+  @Post('books/mine/seen-rejections')
+  markRejectionsSeen(@Headers('x-user-id') userId?: string) {
+    return this.books.markRejectionsSeen(userId);
+  }
+
   @Post('books/upload')
   @UseInterceptors(
     FileFieldsInterceptor(

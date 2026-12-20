@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { api, errorMessage } from '../services/api';
+import { api, blockedReasonFromError, errorMessage } from '../services/api';
 import type { AuthResponse, Role, User } from '../types';
 import { navigate } from '../utils/navigation';
 import {
@@ -9,7 +9,13 @@ import {
   validateUsername,
 } from '../utils/validation';
 
-export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
+export function Login({
+  onLogin,
+  onBlocked,
+}: {
+  onLogin: (user: AuthResponse) => void;
+  onBlocked?: (reason: string) => void;
+}) {
   const [users, setUsers] = useState<User[]>([]);
   const [selected, setSelected] = useState('admin@selfpublish.test');
   const [accountEmail, setAccountEmail] = useState('');
@@ -36,6 +42,11 @@ export function Login({ onLogin }: { onLogin: (user: AuthResponse) => void }) {
       );
       onLogin(r.data);
     } catch (err) {
+      const reason = blockedReasonFromError(err);
+      if (reason && onBlocked) {
+        onBlocked(reason);
+        return;
+      }
       setError(errorMessage(err));
     }
   }

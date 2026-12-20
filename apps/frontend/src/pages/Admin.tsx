@@ -30,6 +30,8 @@ export function Admin({
   const [orderSearch, setOrderSearch] = useState('');
   const [rejectingBookId, setRejectingBookId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [blockingUserId, setBlockingUserId] = useState<string | null>(null);
+  const [blockReason, setBlockReason] = useState('');
   const load = useCallback(() => {
     const headers = { headers: { 'x-user-id': user.id } };
     return Promise.all([
@@ -69,6 +71,32 @@ export function Admin({
         setRejectingBookId(null);
         setRejectReason('');
       }
+      void load();
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }
+  async function blockUser(id: string, reason: string) {
+    try {
+      await api.patch(
+        `/admin/users/${id}/block`,
+        { reason: reason.trim() },
+        { headers: { 'x-user-id': user.id } },
+      );
+      setBlockingUserId(null);
+      setBlockReason('');
+      void load();
+    } catch (e) {
+      onError(errorMessage(e));
+    }
+  }
+  async function unblockUser(id: string) {
+    try {
+      await api.patch(
+        `/admin/users/${id}/unblock`,
+        {},
+        { headers: { 'x-user-id': user.id } },
+      );
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -257,33 +285,35 @@ export function Admin({
                           Read
                         </button>
                         {book.status === 'PENDING' && (
-                          <>
-                            <button
-                              className="button dark small"
-                              onClick={() => moderate(book.id, 'approve')}
-                            >
-                              Approve
-                            </button>
-                            <button
-                              className="button ghost small danger"
-                              onClick={() => {
-                                if (rejectingBookId === book.id) {
-                                  setRejectingBookId(null);
-                                  setRejectReason('');
-                                } else {
-                                  setRejectingBookId(book.id);
-                                  setRejectReason('');
-                                }
-                              }}
-                            >
-                              Reject
-                            </button>
-                          </>
+                          <button
+                            className="button dark small"
+                            onClick={() => moderate(book.id, 'approve')}
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {(book.status === 'PENDING' ||
+                          book.status === 'APPROVED') && (
+                          <button
+                            className="button ghost small danger"
+                            onClick={() => {
+                              if (rejectingBookId === book.id) {
+                                setRejectingBookId(null);
+                                setRejectReason('');
+                              } else {
+                                setRejectingBookId(book.id);
+                                setRejectReason('');
+                              }
+                            }}
+                          >
+                            Reject
+                          </button>
                         )}
                       </div>
                     </div>
                     {rejectingBookId === book.id &&
-                      book.status === 'PENDING' && (
+                      (book.status === 'PENDING' ||
+                        book.status === 'APPROVED') && (
                         <form
                           className="admin-reject-form"
                           onSubmit={(e) => {
@@ -396,13 +426,16 @@ export function Admin({
                           <th>User</th>
                           <th>Email</th>
                           <th>Status</th>
-                          <th className="align-right">Joined</th>
+                          <th>Joined</th>
+                          <th className="align-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody>
                         {group.length ? (
                           group.map((item) => {
                             const status = item.accountStatus || 'APPROVED';
+                            const isSelf = item.id === user.id;
+                            const isBlocking = blockingUserId === item.id;
                             return (
                               <tr key={item.id}>
                                 <td>
@@ -413,9 +446,17 @@ export function Admin({
                                     >
                                       {item.name.slice(0, 1).toUpperCase()}
                                     </span>
-                                    <span className="admin-user-name">
-                                      {item.name}
-                                    </span>
+                                    <div>
+                                      <span className="admin-user-name">
+                                        {item.name}
+                                      </span>
+                                      {status === 'BLOCKED' &&
+                                        item.blockReason && (
+                                          <small className="rejection-note">
+                                            Reason: {item.blockReason}
+                                          </small>
+                                        )}
+                                    </div>
                                   </div>
                                 </td>
                                 <td className="admin-user-email">
@@ -428,17 +469,46 @@ export function Admin({
                                     {statusLabel(status)}
                                   </span>
                                 </td>
-                                <td className="align-right admin-date-cell">
+                                <td className="admin-date-cell">
                                   {new Date(
                                     item.createdAt,
                                   ).toLocaleDateString()}
+                                </td>
+                                <td className="align-right">
+                                  {isSelf ? (
+                                    <span className="admin-self-label">You</span>
+                                  ) : status === 'BLOCKED' ? (
+                                    <button
+                                      type="button"
+                                      className="button ghost small"
+                                      onClick={() => unblockUser(item.id)}
+                                    >
+                                      Unblock
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="button ghost small danger"
+                                      onClick={() => {
+                                        if (isBlocking) {
+                                          setBlockingUserId(null);
+                                          setBlockReason('');
+                                        } else {
+                                          setBlockingUserId(item.id);
+                                          setBlockReason('');
+                                        }
+                                      }}
+                                    >
+                                      Block
+                                    </button>
+                                  )}
                                 </td>
                               </tr>
                             );
                           })
                         ) : (
                           <tr>
-                            <td colSpan={4} className="admin-table-empty">
+                            <td colSpan={5} className="admin-table-empty">
                               {query
                                 ? `No ${label.toLowerCase()} match "${userSearch.trim()}".`
                                 : `No ${label.toLowerCase()} yet.`}
@@ -448,6 +518,51 @@ export function Admin({
                       </tbody>
                     </table>
                   </div>
+                  {blockingUserId &&
+                    group.some((item) => item.id === blockingUserId) && (
+                      <form
+                        className="admin-reject-form admin-block-form"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void blockUser(blockingUserId, blockReason);
+                        }}
+                      >
+                        <label>
+                          Reason for blocking{' '}
+                          {
+                            group.find((item) => item.id === blockingUserId)
+                              ?.name
+                          }{' '}
+                          (shown on their blocked page)
+                          <textarea
+                            autoFocus
+                            rows={2}
+                            maxLength={500}
+                            value={blockReason}
+                            onChange={(e) => setBlockReason(e.target.value)}
+                            placeholder="Explain why this account is being blocked (optional)…"
+                          />
+                        </label>
+                        <div className="admin-reject-actions">
+                          <button
+                            type="button"
+                            className="button ghost small"
+                            onClick={() => {
+                              setBlockingUserId(null);
+                              setBlockReason('');
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            className="button dark small danger-fill"
+                          >
+                            Confirm block
+                          </button>
+                        </div>
+                      </form>
+                    )}
                 </div>
               );
             })}

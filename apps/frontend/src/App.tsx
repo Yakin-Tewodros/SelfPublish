@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage } from './services/api';
+import { api, blockedReasonFromError, errorMessage } from './services/api';
 import { InfoPage } from './components/Content';
 import { Footer } from './components/Footer';
 import { Library } from './pages/Library';
@@ -39,6 +39,8 @@ function App() {
   const [error, setError] = useState('');
   const [ownedBookIds, setOwnedBookIds] = useState<string[]>([]);
   const [adminNeedsAttention, setAdminNeedsAttention] = useState(false);
+  const [authorHasAlerts, setAuthorHasAlerts] = useState(false);
+  const [blockedReason, setBlockedReason] = useState('');
   const [topbarHidden, setTopbarHidden] = useState(false);
 
   useEffect(() => {
@@ -107,6 +109,10 @@ function App() {
         title: 'Terms of service | SelfPublish',
         description: 'Read the SelfPublish terms of service.',
       },
+      blocked: {
+        title: 'Account blocked | SelfPublish',
+        description: 'This account has been blocked by an administrator.',
+      },
       notFound: {
         title: 'Page not found | SelfPublish',
         description: 'The requested SelfPublish page could not be found.',
@@ -154,6 +160,18 @@ function App() {
     },
     [],
   );
+  const handleAuthorRejectionsSeen = useCallback(() => {
+    setAuthorHasAlerts(false);
+  }, []);
+  const handleBlocked = useCallback((reason: string) => {
+    setBlockedReason(reason);
+    setUser(null);
+    setAdminNeedsAttention(false);
+    setAuthorHasAlerts(false);
+    localStorage.removeItem('selfpublish-user');
+    localStorage.removeItem('selfpublish-token');
+    navigate('blocked');
+  }, []);
   useEffect(() => {
     if (user?.role !== 'ADMIN') return;
     api
@@ -164,8 +182,23 @@ function App() {
       .catch(() => setAdminNeedsAttention(false));
   }, [user, handleAdminStatsChange]);
   useEffect(() => {
+    if (user?.role !== 'AUTHOR') return;
+    api
+      .get<{ unseenRejections?: number }>('/books/stats', {
+        headers: { 'x-user-id': user.id },
+      })
+      .then((response) =>
+        setAuthorHasAlerts((response.data.unseenRejections || 0) > 0),
+      )
+      .catch(() => setAuthorHasAlerts(false));
+  }, [user]);
+  useEffect(() => {
     const sessionRequest = localStorage.getItem('selfpublish-token')
-      ? api.get<User>('/auth/me').catch(() => null)
+      ? api.get<User>('/auth/me').catch((err) => {
+          const reason = blockedReasonFromError(err);
+          if (reason) return { blocked: true as const, reason };
+          return null;
+        })
       : Promise.resolve(null);
     Promise.all([
       api.get<Book[]>('/books'),
@@ -183,7 +216,13 @@ function App() {
           setBooks(bookResponse.data);
           setPopularBooks(popularResponse.data);
           setCategories(categoryResponse.data);
-          if (sessionResponse) {
+          if (
+            sessionResponse &&
+            'blocked' in sessionResponse &&
+            sessionResponse.blocked
+          ) {
+            handleBlocked(sessionResponse.reason);
+          } else if (sessionResponse && 'data' in sessionResponse) {
             setUser(sessionResponse.data);
             localStorage.setItem(
               'selfpublish-user',
@@ -200,7 +239,7 @@ function App() {
         setError(errorMessage(e, 'The marketplace is unavailable right now.')),
       )
       .finally(() => setLoading(false));
-  }, []);
+  }, [handleBlocked]);
 
   function login(nextUser: AuthResponse) {
     setUser(nextUser);
@@ -213,6 +252,7 @@ function App() {
     void api.post('/auth/logout').catch(() => undefined);
     setUser(null);
     setAdminNeedsAttention(false);
+    setAuthorHasAlerts(false);
     localStorage.removeItem('selfpublish-user');
     localStorage.removeItem('selfpublish-token');
     navigate('home');
@@ -243,10 +283,11 @@ function App() {
           )}
           {user?.role === 'AUTHOR' && (
             <button
-              className={route.view === 'author' ? 'active' : ''}
+              className={`overview-top-nav${route.view === 'author' ? ' active' : ''}`}
               onClick={() => navigate('author')}
             >
               Author studio
+              {authorHasAlerts && <span className="admin-alert-badge">!</span>}
             </button>
           )}
           {user?.role === 'ADMIN' && (
@@ -300,7 +341,7 @@ function App() {
           Loading the shelf…
         </main>
       ) : route.view === 'login' ? (
-        <Login onLogin={login} />
+        <Login onLogin={login} onBlocked={handleBlocked} />
       ) : route.view === 'signup' ? (
         <Signup onLogin={login} />
       ) : route.view === 'browse' ? (
@@ -316,7 +357,12 @@ function App() {
       ) : route.view === 'library' && user ? (
         <Library user={user} onError={setError} />
       ) : route.view === 'author' && user ? (
-        <AuthorStudio user={user} categories={categories} onError={setError} />
+        <AuthorStudio
+          user={user}
+          categories={categories}
+          onError={setError}
+          onRejectionsSeen={handleAuthorRejectionsSeen}
+        />
       ) : route.view === 'upload' && user ? (
         <UploadPage user={user} categories={categories} onError={setError} />
       ) : route.view === 'admin' && user ? (
@@ -356,6 +402,23 @@ function App() {
             Authors retain ownership of their work. Readers receive access to
             purchased books for online reading through their account.
           </p>
+        </InfoPage>
+      ) : route.view === 'blocked' ? (
+        <InfoPage title="Account blocked" eyebrow="ACCESS RESTRICTED">
+          <div className="blocked-reason-card">
+            <strong>Reason</strong>
+            <p>
+              {blockedReason ||
+                'Your account has been blocked by an administrator.'}
+            </p>
+          </div>
+          <p>
+            If you believe this was a mistake, please reach out to us at{' '}
+            <a href="mailto:hello@selfpublish.test">hello@selfpublish.test</a>.
+          </p>
+          <button className="button dark" onClick={() => navigate('home')}>
+            Return home
+          </button>
         </InfoPage>
       ) : route.view === 'notFound' ? (
         <InfoPage title="Page not found" eyebrow="404">
