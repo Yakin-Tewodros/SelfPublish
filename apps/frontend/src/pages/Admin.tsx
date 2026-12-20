@@ -28,6 +28,8 @@ export function Admin({
     'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'
   >('ALL');
   const [orderSearch, setOrderSearch] = useState('');
+  const [rejectingBookId, setRejectingBookId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
   const load = useCallback(() => {
     const headers = { headers: { 'x-user-id': user.id } };
     return Promise.all([
@@ -50,13 +52,23 @@ export function Admin({
   useEffect(() => {
     void load();
   }, [load]);
-  async function moderate(id: string, action: 'approve' | 'reject') {
+  async function moderate(
+    id: string,
+    action: 'approve' | 'reject',
+    reason?: string,
+  ) {
     try {
       await api.patch(
         `/admin/books/${id}/${action}`,
-        action === 'reject' ? { reason: 'Please review your submission.' } : {},
+        action === 'reject'
+          ? { reason: reason?.trim() || 'Please revise your submission.' }
+          : {},
         { headers: { 'x-user-id': user.id } },
       );
+      if (action === 'reject') {
+        setRejectingBookId(null);
+        setRejectReason('');
+      }
       void load();
     } catch (e) {
       onError(errorMessage(e));
@@ -216,45 +228,100 @@ export function Admin({
               <div className="admin-queue-list">
                 {filteredBooks.map((book) => (
                   <div className="admin-queue-item" key={book.id}>
-                    <div className="admin-queue-meta">
-                      <h3>{book.title}</h3>
-                      <p>
-                        <span>{book.author.name}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{book.category?.name || 'Uncategorized'}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="admin-date-cell">
-                          {new Date(book.createdAt).toLocaleDateString()}
+                    <div className="admin-queue-row">
+                      <div className="admin-queue-meta">
+                        <h3>{book.title}</h3>
+                        <p>
+                          <span>{book.author.name}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{book.category?.name || 'Uncategorized'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="admin-date-cell">
+                            {new Date(book.createdAt).toLocaleDateString()}
+                          </span>
+                        </p>
+                        {book.status === 'REJECTED' && book.rejectionNote && (
+                          <p className="rejection-note">
+                            Reason: {book.rejectionNote}
+                          </p>
+                        )}
+                      </div>
+                      <div className="moderation-actions">
+                        <span className={`pill ${book.status.toLowerCase()}`}>
+                          {statusLabel(book.status)}
                         </span>
-                      </p>
+                        <button
+                          className="button ghost small"
+                          onClick={() => navigate('read', book.id)}
+                        >
+                          Read
+                        </button>
+                        {book.status === 'PENDING' && (
+                          <>
+                            <button
+                              className="button dark small"
+                              onClick={() => moderate(book.id, 'approve')}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              className="button ghost small danger"
+                              onClick={() => {
+                                if (rejectingBookId === book.id) {
+                                  setRejectingBookId(null);
+                                  setRejectReason('');
+                                } else {
+                                  setRejectingBookId(book.id);
+                                  setRejectReason('');
+                                }
+                              }}
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    <div className="moderation-actions">
-                      <span className={`pill ${book.status.toLowerCase()}`}>
-                        {statusLabel(book.status)}
-                      </span>
-                      <button
-                        className="button ghost small"
-                        onClick={() => navigate('read', book.id)}
-                      >
-                        Read
-                      </button>
-                      {book.status === 'PENDING' && (
-                        <>
-                          <button
-                            className="button dark small"
-                            onClick={() => moderate(book.id, 'approve')}
-                          >
-                            Approve
-                          </button>
-                          <button
-                            className="button ghost small danger"
-                            onClick={() => moderate(book.id, 'reject')}
-                          >
-                            Reject
-                          </button>
-                        </>
+                    {rejectingBookId === book.id &&
+                      book.status === 'PENDING' && (
+                        <form
+                          className="admin-reject-form"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void moderate(book.id, 'reject', rejectReason);
+                          }}
+                        >
+                          <label>
+                            Rejection reason (shown to the author)
+                            <textarea
+                              autoFocus
+                              rows={3}
+                              maxLength={500}
+                              value={rejectReason}
+                              onChange={(e) => setRejectReason(e.target.value)}
+                              placeholder="Explain what needs to be revised before approval (optional)…"
+                            />
+                          </label>
+                          <div className="admin-reject-actions">
+                            <button
+                              type="button"
+                              className="button ghost small"
+                              onClick={() => {
+                                setRejectingBookId(null);
+                                setRejectReason('');
+                              }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="submit"
+                              className="button dark small danger-fill"
+                            >
+                              Confirm reject
+                            </button>
+                          </div>
+                        </form>
                       )}
-                    </div>
                   </div>
                 ))}
               </div>

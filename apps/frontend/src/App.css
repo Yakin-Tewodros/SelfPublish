@@ -834,9 +834,8 @@ label textarea {
 }
 .admin-queue-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
+  flex-direction: column;
+  gap: 14px;
   padding: 18px 20px;
   border: 1px solid var(--line);
   border-radius: 14px;
@@ -844,6 +843,33 @@ label textarea {
   transition:
     border-color 0.2s ease,
     background 0.2s ease;
+}
+.admin-queue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.admin-reject-form {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.admin-reject-form label {
+  margin-bottom: 12px;
+}
+.admin-reject-form textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+.admin-reject-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.button.danger-fill {
+  background: #a53d2c;
+  border-color: #a53d2c;
+  color: white;
 }
 .admin-queue-item:hover {
   border-color: #c5cdc6;
@@ -1452,7 +1478,7 @@ iframe {
   .admin-filter-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .admin-queue-item {
+  .admin-queue-row {
     flex-direction: column;
     align-items: flex-start;
     gap: 14px;
