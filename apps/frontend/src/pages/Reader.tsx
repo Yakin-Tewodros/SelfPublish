@@ -14,9 +14,17 @@ type ReaderTheme = 'light' | 'sepia' | 'dark';
 
 function loadReaderTheme(): ReaderTheme {
   try {
-    const saved = localStorage.getItem('selfpublish-reader-theme');
-    if (saved === 'light' || saved === 'sepia' || saved === 'dark') {
-      return saved;
+    const savedReader = localStorage.getItem('selfpublish-reader-theme');
+    if (
+      savedReader === 'light' ||
+      savedReader === 'sepia' ||
+      savedReader === 'dark'
+    ) {
+      return savedReader;
+    }
+    const siteTheme = localStorage.getItem('selfpublish-theme');
+    if (siteTheme === 'dark' || siteTheme === 'light') {
+      return siteTheme;
     }
   } catch {
     // ignore storage errors
@@ -24,6 +32,12 @@ function loadReaderTheme(): ReaderTheme {
   if (
     typeof document !== 'undefined' &&
     document.documentElement.dataset.theme === 'dark'
+  ) {
+    return 'dark';
+  }
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-color-scheme: dark)').matches
   ) {
     return 'dark';
   }
@@ -45,6 +59,7 @@ export function Reader({
   const [pageInput, setPageInput] = useState('1');
   const [totalPages, setTotalPages] = useState(0);
   const [pageSrc, setPageSrc] = useState('');
+  const [loadedPage, setLoadedPage] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
   const [bookmarks, setBookmarks] = useState<Bookmark[]>([]);
   const [bookmarksOpen, setBookmarksOpen] = useState(false);
@@ -141,7 +156,10 @@ export function Reader({
 
     void fetchPageImage(page)
       .then((objectUrl) => {
-        if (!cancelled) setPageSrc(objectUrl);
+        if (!cancelled) {
+          setPageSrc(objectUrl);
+          setLoadedPage(page);
+        }
       })
       .catch((e) => {
         if (!cancelled) onError(errorMessage(e, 'Could not load this page.'));
@@ -198,6 +216,11 @@ export function Reader({
       );
       setPage(next);
       setPageInput(String(next));
+      const cached = pageCacheRef.current.get(next);
+      if (cached) {
+        setPageSrc(cached);
+        setLoadedPage(next);
+      }
       void save(next);
     },
     [save, totalPages],
@@ -550,7 +573,7 @@ export function Reader({
           </div>
         )}
       </header>
-      {pageSrc ? (
+      {ready ? (
         <>
           <div
             className={`pdf-reader${isZoomed ? ' is-zoomed' : ''}`}
@@ -569,15 +592,27 @@ export function Reader({
                   &larr;
                 </span>
               )}
-              <img
-                className="pdf-reader-canvas"
-                src={pageSrc}
-                alt={`Page ${page} of ${bookTitle || 'book'}`}
-                draggable={false}
-                onContextMenu={(e) => e.preventDefault()}
-                onDragStart={(e) => e.preventDefault()}
-                style={{ '--zoom-ratio': zoomRatio } as CSSProperties}
-              />
+              {loadedPage === page && pageSrc ? (
+                <img
+                  className="pdf-reader-canvas"
+                  src={pageSrc}
+                  alt={`Page ${page} of ${bookTitle || 'book'}`}
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onDragStart={(e) => e.preventDefault()}
+                  style={{ '--zoom-ratio': zoomRatio } as CSSProperties}
+                />
+              ) : (
+                <div
+                  className="pdf-page-loading"
+                  role="status"
+                  aria-live="polite"
+                  style={{ '--zoom-ratio': zoomRatio } as CSSProperties}
+                >
+                  <div className="loader" />
+                  <span>Loading page {page}…</span>
+                </div>
+              )}
               {(!totalPages || page < totalPages) && (
                 <span className="page-turn-hint next" aria-hidden="true">
                   &rarr;

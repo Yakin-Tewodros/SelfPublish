@@ -9,6 +9,30 @@
       content="Explore self-published books, support independent writers, and read your library right in the browser on SelfPublish."
     />
     <title>SelfPublish — Independent books, read online</title>
+    <style>
+      html {
+        background-color: #f4f5f1;
+      }
+      html[data-theme='dark'] {
+        background-color: #131716;
+        color-scheme: dark;
+      }
+    </style>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('selfpublish-theme');
+          var theme =
+            saved === 'dark' || saved === 'light'
+              ? saved
+              : window.matchMedia &&
+                  window.matchMedia('(prefers-color-scheme: dark)').matches
+                ? 'dark'
+                : 'light';
+          document.documentElement.dataset.theme = theme;
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

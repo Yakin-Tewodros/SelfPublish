@@ -260,14 +260,16 @@
   margin-bottom: 0;
 }
 
-.empty-icon {
-  display: inline-grid;
-  place-items: center;
-  margin-bottom: 14px;
+.empty .empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 14px;
   color: var(--orange);
 }
 .empty-favicon {
   display: block;
+  margin: 0 auto;
   border-radius: 10px;
 }
 
@@ -727,17 +729,6 @@
   width: 35%;
   height: 11px;
   margin-bottom: 0;
-}
-
-.empty-icon {
-  display: inline-grid;
-  place-items: center;
-  margin-bottom: 14px;
-  color: var(--orange);
-}
-.empty-favicon {
-  display: block;
-  border-radius: 10px;
 }
 
 .empty {

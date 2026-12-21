@@ -91,7 +91,7 @@ export function Library({
         <div className="page-intro compact">
           <p className="eyebrow">YOUR READING ROOM</p>
           <h1>My library.</h1>
-          <p>Your purchased books and reading history, ready to resume.</p>
+          <p>Your purchased books and reading history.</p>
         </div>
         <div className="library-search">
           <input

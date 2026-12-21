@@ -121,15 +121,12 @@ export function AuthorStudio({
     const form = new FormData(e.currentTarget);
     setSaving(true);
     try {
-      const response = await api.patch<Book>(
-        `/books/${editing.id}`,
-        {
-          title: form.get('title'),
-          description: form.get('description'),
-          price: Number(form.get('price')),
-          categoryId: form.get('categoryId') || '',
-        },
-      );
+      const response = await api.patch<Book>(`/books/${editing.id}`, {
+        title: form.get('title'),
+        description: form.get('description'),
+        price: Number(form.get('price')),
+        categoryId: form.get('categoryId') || '',
+      });
       setBooks((current) =>
         current.map((book) =>
           book.id === editing.id ? { ...book, ...response.data } : book,
@@ -361,6 +358,7 @@ export function AuthorStudio({
                   value={payoutMethod}
                   onChange={(e) => setPayoutMethod(e.target.value)}
                 >
+                  <option value="Telebirr">Chapa</option>
                   <option value="Telebirr">Telebirr</option>
                   <option value="CBE Birr">CBE Birr</option>
                   <option value="Bank transfer">Bank transfer</option>

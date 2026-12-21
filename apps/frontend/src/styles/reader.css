@@ -334,7 +334,30 @@
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.pdf-reader.is-zoomed .pdf-reader-canvas {
+.pdf-page-loading {
+  width: 780px;
+  max-width: 100%;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--muted);
+  font: 13px var(--mono);
+}
+.reader-page.theme-sepia .pdf-page-loading {
+  background: #ede1ca;
+  color: #6b5c43;
+}
+.reader-page.theme-dark .pdf-page-loading {
+  background: #202524;
+  color: #9ba5a0;
+}
+.pdf-reader.is-zoomed .pdf-reader-canvas,
+.pdf-reader.is-zoomed .pdf-page-loading {
   width: calc(780px * var(--zoom-ratio, 1));
   max-width: none;
 }
