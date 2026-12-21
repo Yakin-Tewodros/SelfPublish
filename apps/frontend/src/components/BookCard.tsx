@@ -4,6 +4,7 @@ import { BookCover } from './BookCover';
 import type { Book, User } from '../types';
 import { navigate, routePath } from '../utils/navigation';
 import { averageRating, money } from '../utils/format';
+import { useState } from 'react';
 
 export function BookCard({
   book,
@@ -17,6 +18,20 @@ export function BookCard({
   onError: (message: string) => void;
 }) {
   const rating = averageRating(book);
+  const [idkLol] = useState(
+    () =>
+      [
+        '¯\\_(ツ)_/¯',
+        '┐(￣ヘ￣)┌',
+        '(・_・;)',
+        '(＠_＠)',
+        '乁(ツ)ㄏ',
+        'no rating yet',
+        '╮(ツ)╭',
+        '(¬_¬)',
+        '┐(´～｀)┌',
+      ][Math.floor(Math.random() * 8)],
+  );
   async function getBook(event: MouseEvent) {
     event.stopPropagation();
     if (!user) {
@@ -32,10 +47,7 @@ export function BookCard({
       return;
     }
     try {
-      const response = await api.post(
-        `/books/${book.id}/purchase`,
-        {},
-      );
+      const response = await api.post(`/books/${book.id}/purchase`, {});
       if (response.data.checkoutUrl) {
         window.location.assign(response.data.checkoutUrl);
         return;
@@ -94,7 +106,7 @@ export function BookCard({
         <p className="book-rating">
           {rating
             ? `★ ${rating.toFixed(1)} · ${book.reviews?.length || 0}`
-            : 'No ratings yet'}
+            : idkLol}
         </p>
         <div className="price-row">
           <button
