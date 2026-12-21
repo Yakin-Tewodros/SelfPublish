@@ -369,6 +369,11 @@ export class BooksController {
     return this.books.getFavorites(userId);
   }
 
+  @Post('favorites/books/purchase-all')
+  purchaseWishlistBooks(@Headers('x-user-id') userId?: string) {
+    return this.books.purchaseWishlistBooks(userId);
+  }
+
   @Post('favorites/books/:bookId')
   toggleFavoriteBook(
     @Headers('x-user-id') userId: string | undefined,
@@ -391,11 +396,6 @@ export class BooksController {
     @Param('reviewId') reviewId: string,
   ) {
     return this.books.toggleStarredReview(userId, reviewId);
-  }
-
-  @Post('favorites/books/purchase-all')
-  purchaseWishlistBooks(@Headers('x-user-id') userId?: string) {
-    return this.books.purchaseWishlistBooks(userId);
   }
 
   @Get('payouts/mine')

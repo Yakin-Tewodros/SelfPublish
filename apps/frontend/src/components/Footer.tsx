@@ -15,7 +15,7 @@ export function Footer({ user }: { user: User | null }) {
             onClick={() => navigate('home')}
           >
             <span className="brand-mark">
-              <img src="../../public/favicon.svg" alt="SelfPublish logo" />
+              <img src="/favicon.svg" alt="SelfPublish logo" />
             </span>
             <span>SelfPublish</span>
           </button>

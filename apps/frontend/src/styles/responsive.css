@@ -72,6 +72,10 @@
   .page {
     padding: 40px 0;
   }
+  .info-page {
+    padding: 32px 22px;
+    margin: 28px 0 48px;
+  }
   .book-grid,
   .browse-grid {
     grid-template-columns: repeat(2, 1fr);
